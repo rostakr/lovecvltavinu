@@ -24,20 +24,21 @@ test("car stop start distance wheels turn and stop evidence", async ({ page }) =
   expect(Math.abs(parked.distanceTravelled-initial.distanceTravelled)).toBeLessThan(.001);
 
   await page.evaluate(() => window.__lovecDebug.setPatrolMotion("car",{speed:165}));
-  await page.waitForTimeout(1400);
+  const odometer=()=>page.evaluate(()=>window.__lovecDebug.patrolSnapshot().find(p => p.type === "car"));
+  await expect.poll(async()=>(await odometer()).distanceTravelled,{timeout:10000}).toBeGreaterThan(180);
   const driving=await page.evaluate(() => window.__lovecDebug.patrolSnapshot().find(p => p.type === "car"));
   expect(driving.moving).toBe(true);
   expect(driving.distanceTravelled).toBeGreaterThan(180);
   expect(Math.abs(driving.wheelRotation)).toBeGreaterThan(5);
 
-  await page.waitForTimeout(1000);
+  await expect.poll(async()=>Math.abs((await odometer()).visualAngle-initial.visualAngle),{timeout:8000}).toBeGreaterThan(.45);
   const turned=await page.evaluate(() => window.__lovecDebug.patrolSnapshot().find(p => p.type === "car"));
   const turnDelta=Math.abs(Math.atan2(Math.sin(turned.visualAngle-initial.visualAngle),Math.cos(turned.visualAngle-initial.visualAngle)));
   expect(turnDelta).toBeGreaterThan(.35);
   expect(turned.distanceTravelled).toBeGreaterThan(driving.distanceTravelled);
 
   await page.evaluate(() => window.__lovecDebug.setPatrolMotion("car",{speed:0}));
-  await page.waitForTimeout(500);
+  await expect.poll(async()=>(await odometer()).moving,{timeout:5000}).toBe(false);
   const stopA=await page.evaluate(() => window.__lovecDebug.patrolSnapshot().find(p => p.type === "car"));
   await page.waitForTimeout(700);
   const stopB=await page.evaluate(() => window.__lovecDebug.patrolSnapshot().find(p => p.type === "car"));

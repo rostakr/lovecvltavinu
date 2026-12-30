@@ -811,6 +811,7 @@
       restoredWorld=false;world=null;
       if(validWorldSnapshot(envelope?.world,LEVELS[state.levelIndex]?.id)){
         world=envelope.world;
+        for(const p of world.patrols)if(Drivers.tracked(p))Drivers.configure(p);
         const saved=envelope.player||{};
         player={...player,x:finiteNumber(saved.x,player.x,0,world.w),y:finiteNumber(saved.y,player.y,0,world.h),angle:finiteNumber(saved.angle,0,-Math.PI,Math.PI),facing:saved.facing<0?-1:1,pose:["front","back","side"].includes(saved.pose)?saved.pose:"front"};
         restoredWorld=true; buildTerrainCache(world); findNearest();
@@ -890,7 +891,7 @@
     if(!event.shiftKey&&(current===lastItem||!activeScreen.contains(current))){event.preventDefault();focusElement(first);return true;}
     return false;
   }
-  function setPlaying(on){if(!on)resetControls();hud.classList.toggle("hidden",!on);controls.classList.toggle("hidden",!on||!isTouch);app.classList.toggle("playing",on);syncGameplayAccessibility(Boolean(activeScreen));}
+  function setPlaying(on){if(!on){resetControls();ambience.vehicle?.(null);}hud.classList.toggle("hidden",!on);controls.classList.toggle("hidden",!on||!isTouch);app.classList.toggle("playing",on);syncGameplayAccessibility(Boolean(activeScreen));}
   function haptic(pattern=12){try{navigator.vibrate?.(pattern);}catch{}}
   function toast(text,type="",duration=1500){clearTimeout(toastTimer);ui.toast.textContent=text;ui.toast.className=`toast show ${type}`;toastTimer=setTimeout(()=>ui.toast.className="toast",duration);}
   function showTheftAlert(){
@@ -948,6 +949,7 @@
     if(level.id==="nesmen") generateNesmen();
     if(level.id==="besednice") generateBesednice();
     if(level.id==="malse") generateMalse();
+    for(const p of world.patrols)if(Drivers.tracked(p))Drivers.configure(p);
     buildTerrainCache(world);
     stopPlayerMotion();player.footstepCycle=-1;
     camera.x=player.x-viewport.w/2;camera.y=player.y-viewport.h/2;nearest=null;scanCooldown=0;scanPulse=0;followPlayer(0);
@@ -983,7 +985,7 @@
     for(let i=0;i<12;i++)addProp("soilheap",rand(260,1600),rand(240,980),{scale:rand(.65,1.2)});
     for(let i=0;i<20;i++)addProp("stubble",rand(120,1720),rand(180,1100),{scale:rand(.7,1.15)});
     for(const [i,p] of [[500,840],[820,910],[1120,760],[1440,900],[620,480],[1040,420],[1500,500],[440,690],[1250,640]].entries())addItem("stone",p[0],p[1],{hidden:true,rarity:i===8?"good":i===6?"rare":"common",documented:false});
-    addPatrol("tractor",[{x:350,y:300},{x:1570,y:300},{x:1570,y:470},{x:350,y:470}],{speed:115,vision:0,scale:1.5,working:true,variant:0});
+    addPatrol("tractor",[{x:300,y:405}],{angle:-.293,speed:115,vision:0,scale:1.5,working:true,variant:0});
     addPatrol("farmer",[{x:1580,y:920},{x:1480,y:650},{x:1660,y:520}],{speed:65,vision:140,requires:"permit"});
     world.exit={x:1650,y:150,r:54,label:"Odjezd"};
   }
@@ -1054,7 +1056,7 @@
     addProp("plaza",1440,400,{scale:1.0});
     addItem("paper",880,1030,{hidden:true,special:"certificate",label:"složka s certifikáty pravosti",stoneIds:[...certificateStoneIds]});
     [[760,860],[1040,560],[1280,360]].forEach((p,i)=>addItem("paper",p[0],p[1],{label:["detail povrchu vzorku","fotografie údajného nálezu","záznam původu a času nálezu"][i]}));
-    addPatrol("car",[{x:970,y:1080},{x:970,y:160}],{speed:190,vision:0,scale:1.7,visualScale:1.25,variant:0});
+    addPatrol("car",[{x:998,y:1080}],{angle:-Math.PI/2,speed:190,vision:0,scale:1.7,visualScale:1.25,variant:0});
     world.exit={x:1450,y:250,r:66,label:"KD Slávie"};
   }
 
@@ -1303,6 +1305,7 @@
 
   function playerSpeed(){return 185*(1+state.perks.boots*.12);}
   function blocked(x,y){
+    if(world.patrols.some(p=>Drivers.blocks(p,player,x,y)))return true;
     if(world.id==="malse"&&x<347&&x<player.x)return true;
     if(world.id==="besednice"&&y<120&&y<player.y)return true;
     if(x<24||y<24||x>world.w-24||y>world.h-24)return true;
@@ -1875,33 +1878,21 @@
     }
   }
   function updatePatrols(dt){
+    let motor=null;
     for(const p of world.patrols){
       if(!p.active)continue;
+      if(Drivers.tracked(p)){
+        if(Drivers.step(p,dt,player))caught(p.type==="tractor"?"Střet s traktorem":"Střet s autem");
+        motor=p;
+        continue;
+      }
       const target=p.points[p.index],dx=target.x-p.x,dy=target.y-p.y,d=Math.hypot(dx,dy)||1;
       const previousX=p.x,previousY=p.y;
       const travel=Math.min(Math.max(0,p.speed)*dt,d);
       p.x+=dx/d*travel;p.y+=dy/d*travel;
       const movedDistance=Math.hypot(p.x-previousX,p.y-previousY);
-      const movementAngle=Math.atan2(dy,dx);
-      const vehicle=p.type==="tractor"||p.type==="bike"||p.type==="car";
-      if(vehicle){
-        p.angle=movementAngle;
-        if(!Number.isFinite(p.visualAngle))p.visualAngle=movementAngle;
-        if(movedDistance>.02){
-          const delta=Math.atan2(Math.sin(movementAngle-p.visualAngle),Math.cos(movementAngle-p.visualAngle));
-          const maxTurn=(p.type==="tractor"?1.9:3.4)*dt;
-          p.visualAngle+=clamp(delta,-maxTurn,maxTurn);
-          p.turnAmount=approach(p.turnAmount||0,clamp(delta*2.2,-1,1),3.4*dt);
-        }else p.turnAmount=approach(p.turnAmount||0,0,4.2*dt);
-      }
-      updateHumanoidMotionState(p,p.x-previousX,p.y-previousY,movedDistance,dt,160,{orient:!vehicle});
-      if(vehicle){
-        const wheelRadius=p.type==="tractor"?20*(p.scale||1):p.type==="bike"?9*(p.scale||1):6*(p.scale||1)*(p.visualScale||1);
-        p.wheelRotation=(p.wheelRotation||0)+(wheelRadius>0?movedDistance/wheelRadius:0);
-      }
-      if(p.working&&p.moving)p.workPhase=(p.workPhase||0)+movedDistance*.075;
+      updateHumanoidMotionState(p,p.x-previousX,p.y-previousY,movedDistance,dt,160);
       if(d<12)p.index=(p.index+1)%p.points.length;
-      if(vehicle){const rr=p.type==="tractor"?48*(p.scale||1):25*(p.scale||1);if(!p.debugNoCollision&&Math.hypot(p.x-player.x,p.y-player.y)<rr+player.r)caught(p.type==="tractor"?"Traktor tě srazil":"Pozor na provoz");continue;}
       let suspicious=true;if(p.requires==="permit"&&world.runtime.permit)suspicious=false;if(p.type==="ranger"&&world.runtime.open<=0)suspicious=false;if(p.type==="police"&&world.runtime.papers>=3&&!world.rival?.active)suspicious=false;
       p.seesPlayer=false;
       if(!suspicious||!p.vision)continue;
@@ -1911,6 +1902,8 @@
         markDanger(source,p.type==="digger"?48:38,p.type==="digger"?1.85:2.35);
       }
     }
+    if(motor)ambience.vehicle?.(motor.type,motor.velocity,motor.accel,motor.x-player.x,motor.y-player.y);
+    else ambience.vehicle?.(null);
   }
   function updateRival(dt){
     const r=world.rival;
@@ -2080,13 +2073,13 @@
         break;
       case "patrol":{
         const vehicle=o.type==="tractor"||o.type==="car";
-        const warned=vehicle&&dist(player,o)<195;
+        const warned=vehicle&&o.braking&&o.velocity>29&&dist(player,o)<200;
         if(!vehicle && world.theme!=="night" && o.vision && !(o.requires==="permit"&&world.runtime.permit) && !(o.type==="ranger"&&!world.runtime.open)){
           drawVisionCone(o,o.vision,o.halfAngle||.57,o.seesPlayer,false);
         }
         if(warned)fieldRing(x,y,o.type==="tractor"?84:60,"#ff9b60",true);
         const h=vehicle?(o.type==="tractor"?125:106):76;
-        window.Actors.draw(ctx,o.type,x,y+(vehicle?32:0),h,vehicle?o.visualAngle:o.angle,vehicle?o.wheelRotation:o.motionPhase,o.moving,o.speed);
+        window.Actors.draw(ctx,o.type,x,y+(vehicle?32:0),h,vehicle?o.visualAngle:o.angle,vehicle?o.wheelRotation:o.motionPhase,o.moving,vehicle?o.velocity:o.speed,o);
         if(warned)fieldLabel("Pozor!",x,y-h-5,"#ffba80");
         break;
       }
@@ -2143,6 +2136,7 @@
     Actors.setLighting?.({...frame,enabled:fx});
     if(fx)FieldSurface.draw(ctx,scene,frame);
     else ctx.drawImage(scene,-4,-4,world.w+8,world.h+8);
+    for(const p of world.patrols)if(p.type==="tractor"&&p.active)Drivers.tracks(ctx,p);
     if(waypoint){
       const {x,y}=waypoint.target;
       ctx.save();ctx.strokeStyle="#f5ffcd95";ctx.lineWidth=1.6;
@@ -3652,11 +3646,14 @@
           if(typeof options.working==="boolean")p.working=options.working;
           if(typeof options.collisionEnabled==="boolean")p.debugNoCollision=!options.collisionEnabled;
           if(options.resetMotion){p.motionPhase=0;p.workPhase=0;p.wheelRotation=0;p.distanceTravelled=0;p.motionRatio=0;p.moving=false;p.turnAmount=0;}
+          if(Drivers.tracked(p)&&(Array.isArray(options.points)||options.resetMotion)){
+            p.markLength=0;Drivers.configure(p,Array.isArray(options.points));
+          }
           return {type:p.type,x:p.x,y:p.y,speed:p.speed,index:p.index,working:p.working,angle:p.angle,visualAngle:p.visualAngle,wheelRotation:p.wheelRotation,distanceTravelled:p.distanceTravelled,collisionEnabled:!p.debugNoCollision};
         },
         snapCameraToPlayer(){followPlayer(0);return {x:camera.x,y:camera.y};},
         projectPoint(x,y){return {x:(x-camera.x)*zoom,y:(y-camera.y)*zoom};},
-        patrolSnapshot(){return world?world.patrols.filter(p=>p.active).map(p=>({type:p.type,x:p.x,y:p.y,angle:p.angle,visualAngle:p.visualAngle,turnAmount:p.turnAmount,facing:p.facing,pose:p.pose,moving:p.moving,motionRatio:p.motionRatio,wheelRotation:p.wheelRotation,distanceTravelled:p.distanceTravelled,working:p.working})):[];},
+        patrolSnapshot(){return world?world.patrols.filter(p=>p.active).map(p=>({type:p.type,x:p.x,y:p.y,angle:p.angle,visualAngle:p.visualAngle,turnAmount:p.turnAmount,facing:p.facing,pose:p.pose,moving:p.moving,motionRatio:p.motionRatio,wheelRotation:p.wheelRotation,distanceTravelled:p.distanceTravelled,working:p.working,velocity:p.velocity,braking:p.braking,yielding:p.yielding,accel:p.accel})):[];},
         snapshot(){return {version:APP_VERSION,mode,level:world?.id,heat:state.heat,dangerActive,theftAlertShown,input:{x:input.x,y:input.y,pressed:input.pressed},player:{x:player.x,y:player.y,angle:player.angle,facing:player.facing,pose:player.pose,vx:player.vx,vy:player.vy,speedRatio:player.speedRatio},terrainCache:{key:terrainCache.key,generated:terrainCache.generated,cached:Boolean(terrainCache.canvas),scale:terrainCache.scale},renderStats:{candidates:renderStats.candidates,rendered:renderStats.rendered,culled:renderStats.culled},world:world?{hotspots:world.hotspots.filter(h=>h.active).length,stones:world.items.filter(i=>i.active&&i.type==="stone").length,surfaceHidden:world.items.filter(i=>i.active&&i.hidden&&(i.type==="stone"||i.type==="sample")).length,surfaceVisible:world.items.filter(i=>i.active&&!i.hidden&&(i.type==="stone"||i.type==="sample")).length}:null,state:{levelIndex:state.levelIndex,stones:state.stones.length,certified:state.stones.filter(stone=>stone.certified).length,documented:state.stones.filter(stone=>stone.documented).length,score:state.score,pendingTransition:state.pendingTransition,expertiseCompleted:state.expertiseCompleted,caught:state.caught},boss:world?.rival?{name:world.rival.name,active:world.rival.active,hits:world.rival.hits,maxHits:world.rival.maxHits,phase:world.rival.phase,stunTimer:world.rival.stunTimer,dashTime:world.rival.dashTime,graceTimer:world.rival.graceTimer}:null};}
       };
     }

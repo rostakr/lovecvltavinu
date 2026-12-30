@@ -190,60 +190,156 @@
     }
   }
 
-  // Preserve the detailed sidewall and fender; the physical hub turns with travel.
-  function wheel(ctx, atlas, x, y, r, turn) {
+  // Apply the stored axle angle on every draw, including at a standstill.
+  // The near wheel in a 3/4 view projects to an ellipse. Steering changes its
+  // apparent width but keeps the axle and the point of contact in place.
+  function wheel(ctx, atlas, x, y, rx, ry, tilt, turn, steer=0) {
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(turn);
+    ctx.translate(x,y);
+    ctx.rotate(tilt);
+    ctx.scale(rx,ry);
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, tau);
+    ctx.arc(0,0,1,0,tau);
     ctx.clip();
-    ctx.drawImage(images[atlas], x - r, y - r, 2*r, 2*r, -r, -r, 2*r, 2*r);
+    if (steer) {
+      ctx.fillStyle = '#211d18';
+      ctx.fillRect(-1,-1,2,2);
+      ctx.scale(Math.cos(steer*.49),1);
+    }
+    ctx.rotate(turn);
+    ctx.scale(1/rx,1/ry);
+    ctx.rotate(-tilt);
+    const r = Math.max(rx,ry) + 1;
+    ctx.drawImage(images[atlas], x-r,y-r,2*r,2*r,-r,-r,2*r,2*r);
     ctx.restore();
   }
-  function vehicle(ctx, type, h, angle, step, moving, speed) {
-    if (!loaded(type)) return;
-    const sin = Math.sin(angle), flip = Math.cos(angle) < 0;
-    const dir = sin > .93 ? 1 : sin > .37 ? 3 : sin < -.68 ? 2 : 0;
+
+  function hubs(ctx,type,dir,step,steer) {
     const tractor = type === 'tractor';
-    const pose = truck[type][dir];
-    const scale = h / (tractor ? [480, 582, 549, 560] : [302, 526, 455, 494])[dir];
-    const width = pose[2] * scale * .53;
-    contact(ctx, width, h * (dir ? .2 : .13));
-    if (moving) ctx.translate(0, h * Math.sin(step * 3) * .005);
-    sprite(ctx, type, pose, scale, flip);
-    if (light.enabled) {
-      // Short exposure along the velocity vector. Brake to a completely sharp
-      // image at walking speed, or whenever reduced motion is requested.
-      const velocity = Number.isFinite(speed) ? speed : tractor ? 115 : 190;
-      const blur = Math.min(2.4, Math.max(0, velocity-75) / 68);
-      if (moving && !light.reduced && blur > .1) {
-        ctx.save();
-        const dx = Math.cos(angle)*blur, dy = sin*blur;
-        ctx.globalAlpha *= Math.min(.17, blur*.12);
-        ctx.translate(-dx, -dy);
-        sprite(ctx, type, pose, scale, flip);
-        ctx.translate(2*dx, 2*dy);
-        sprite(ctx, type, pose, scale, flip);
-        ctx.restore();
+    if (dir===0) {
+      if (tractor) {
+        wheel(ctx,type,161,424,68,70,0,step);
+        wheel(ctx,type,526,461,48,50,0,step*1.44,steer);
+      } else {
+        wheel(ctx,type,132,1046,37,37,0,step);
+        wheel(ctx,type,514,1046,37,37,0,step,steer);
       }
+    } else if (dir===3) {
+      if (tractor) {
+        wheel(ctx,type,732,983,35,65,-.19,step);
+        wheel(ctx,type,936,1140,27,45,-.32,step*1.44,steer);
+      } else {
+        wheel(ctx,type,710,946,15,37,-.29,step);
+        wheel(ctx,type,930,1129,19,43,-.29,step,steer);
+      }
+    }
+  }
+
+  function stopLamps(ctx,dir) {
+    if (dir===1) return; // tail lights are occluded head-on
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    if (dir===2) {
+      for (const x of [819,1054]) {
+        falloff(ctx,x,395,76,45,'rgba(255,24,7,.8)');
+        falloff(ctx,x,396,45,17,'rgba(255,61,24,.92)');
+      }
+      falloff(ctx,937,279,63,12,'rgba(255,22,4,.86)');
+      ctx.fillStyle = 'rgba(255,35,7,.9)';
+      ctx.fillRect(904,277,66,4);
+    } else if (dir===0) {
+      falloff(ctx,55,946,46,32,'rgba(245,30,4,.82)');
+      falloff(ctx,52,946,22,14,'rgba(255,56,11,.82)');
+    } else {
+      falloff(ctx,683,823,22,36,'rgba(255,36,8,.78)');
+    }
+    ctx.restore();
+  }
+
+  // A short, distance-driven wake on the cultivated soil. Each tyre has its
+  // own sequence; stopping the machine cannot spawn a cloud at rest.
+  function soilWake(ctx,h,dx,dy,distance,pace) {
+    ctx.save();
+    ctx.globalAlpha *= Math.min(.38,pace*.36);
+    for (const side of [-1,1]) {
+      for (let i=0;i<5;i++) {
+        const age = (distance/(h*.73) + i*.2 + side*.073 + 1)%1;
+        const trail = h*(.42+.59*age);
+        const offset = h*(side*.19 + .038*Math.sin(i*31+distance*.013));
+        const x = -dx*trail-dy*offset;
+        const y = -dy*trail*.56+dx*offset*.24-h*(.1+.09*age);
+        const r = h*(.052+.149*age);
+        const alpha = Math.sin(age*Math.PI)*(.94-age*.52);
+        falloff(ctx,x,y,r*1.2,r*.66,'rgba(201,165,114,'+alpha+')');
+      }
+    }
+    ctx.restore();
+  }
+
+  function vehicle(ctx, type, h, angle, step, moving, speed, drive) {
+    if (!loaded(type)) return;
+    const dx=Math.cos(angle), dy=Math.sin(angle), depth=Math.abs(dy);
+    const tractor=type==='tractor';
+    const velocity = Math.abs(Number.isFinite(speed) ? speed : tractor ? 115 : 190);
+    const pace = moving && !light.reduced ? Math.min(1,velocity/(tractor?115:190)) : 0;
+    const steer = Math.max(-1,Math.min(1,drive?.turnAmount||0))*Math.min(1,pace*2);
+    const acceleration = Math.max(-1,Math.min(1,(drive?.accel||0)/165))*Math.min(1,pace*2);
+    const distance = drive?.distanceTravelled ?? Math.abs(step)*25;
+
+    // Select a single camera view, never dissolve two silhouettes. Side and
+    // oblique photographs can be mirrored. Both end views retain their real
+    // orientation when the heading crosses north or south.
+    const dir = dy > .925 ? 1 : dy > .401 ? 3 : dy < -.757 ? 2 : 0;
+    const flip = dx<0 && (dir===0 || dir===3);
+    const heading = dir===1 ? Math.PI/2 : dir===2 ? -Math.PI/2 :
+      dir===3 ? (flip?3:1)*Math.PI/4 : flip ? Math.PI : 0;
+    const residual = Math.sin(angle-heading);
+    const pose = truck[type][dir];
+    const scale = h/(tractor ? [480,582,549,560] : [302,526,455,494])[dir];
+    // Project the wheelbase onto the horizontal axis. Limit corrections around
+    // each measured view to preserve circular tyres and keep the roof upright.
+    const width = h*Math.hypot((tractor ? 1.23 : 1.75)*dx,(tractor ? .65 : .81)*dy);
+    const nativeWidth = (tractor?[589,359,375,548]:[593,392,359,547])[dir]*scale;
+    const sx = scale*Math.min(1.13,Math.max(.83,width/nativeWidth));
+    const sy = scale*(tractor ? .975+.035*depth : .869+.136*depth);
+    if (pace && tractor && drive?.working) soilWake(ctx,h,dx,dy,distance,pace);
+    // The suspension reacts to the ground, pitch to acceleration and roll to
+    // steering. All offsets are bounded and approach zero with ground speed.
+    const road = Math.sin(distance*.094)+.35*Math.sin(distance*.239);
+    const pitch = -acceleration*dx*.021;
+    const roll = dy*steer*.026;
+    const yaw = residual*(dir===0 ? .17 : .12);
+    ctx.save();
+    // Keep the shadows under the axles when the car rotates. The road surface
+    // stays fixed as the sprung mass responds to braking and uneven ground.
+    ctx.rotate(yaw);
+    contact(ctx,width*.55,h*(.12+.099*depth));
+    const rearX = (flip ? 1 : -1)*width*(dir===3 ? .36 : .31);
+    const rearY = dir===3 ? -h*(tractor ? .18 : .35) : 0;
+    const shade = 'rgba(7,6,3,.78)';
+    falloff(ctx,rearX,rearY,h*.205,h*.06,shade);
+    falloff(ctx,dir===3 ? 0 : -rearX,0,h*.18,h*.06,shade);
+    ctx.translate(0,h*(tractor ? .005 : .0018)*pace*road);
+    ctx.rotate(pitch+roll);
+    ctx.scale((flip?-1:1)*sx,sy);
+    ctx.translate(-pose[4],-pose[5]);
+    const [x,y,w,b] = pose;
+    const paint = (u,v)=>ctx.drawImage(images[type],x,y,w,b,x+u,y+v,w,b);
+    paint(0,0);
+    // A sub-pixel exposure along the road, not a second view during a turn.
+    if (light.enabled && pace && velocity>75) {
+      const blur = Math.min(1.45,(velocity-75)/82);
       ctx.save();
-      ctx.scale(flip ? -scale : scale, scale);
-      ctx.translate(-pose[4], -pose[5]);
-      highlights(ctx, panels[type][dir], angle, step, moving);
+      ctx.globalAlpha *= Math.min(.13,blur*.12);
+      const u = dx*blur/(flip?-sx:sx), v=dy*blur/sy;
+      paint(-u,-v);
+      paint(u,v);
       ctx.restore();
     }
-    if (!dir && moving) {
-      ctx.scale(flip ? -scale : scale, scale);
-      ctx.translate(-pose[4], -pose[5]);
-      if (tractor) {
-        wheel(ctx, type, 156, 421, 76, step);
-        wheel(ctx, type, 520, 460, 54, step * 1.44);
-      } else {
-        wheel(ctx, type, 134, 1043, 40, step);
-        wheel(ctx, type, 506, 1043, 40, step);
-      }
-    }
+    hubs(ctx,type,dir,step,steer);
+    if (light.enabled) highlights(ctx,panels[type][dir],angle,step,moving);
+    if (!tractor && (drive?.braking || drive?.yielding)) stopLamps(ctx,dir);
+    ctx.restore();
   }
   function excavator(ctx, h, angle, step, moving) {
     if (!loaded('machines')) return;
@@ -265,12 +361,12 @@
     const glow = 46 + 18 * Math.sin(step * 4);
     falloff(ctx, -28, -328, glow, glow, 'rgba(255,131,32,.69)');
   }
-  function draw(ctx, type, x, y, height, angle = 0, step = 0, moving = false, speed) {
+  function draw(ctx, type, x, y, height, angle = 0, step = 0, moving = false, speed, drive) {
     if (!(height > 0)) return;
     ctx.save();
     ctx.translate(x, y);
     if (type === 'excavator') excavator(ctx, height, angle, step, moving);
-    else if (type === 'tractor' || type === 'car') vehicle(ctx, type, height, angle, step, moving, speed);
+    else if (type === 'tractor' || type === 'car') vehicle(ctx, type, height, angle, step, moving, speed, drive);
     else person(ctx, type, height, angle, step, moving);
     ctx.restore();
   }

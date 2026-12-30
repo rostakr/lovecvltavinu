@@ -1,5 +1,13 @@
 # Lovec vltavínů: Na zelené vlně — Reborn 5.4.2
 
+## Traktor a auto · sestavení 44
+
+Traktor v Chlumu jezdí podél dvou brázd. Na souvrati zpomalí, plynule zatočí a při výjezdu znovu zrychlí. Při práci zůstávají v půdě stopy pneumatik. Auto u Malše projíždí mezi indiciemi a obrací se mimo viditelnou část nábřeží. Obě vozidla zohledňují polohu a směr pohybu chodce. Nechte jim prostor k zabrzdění. Po uvolnění cesty řidič krátce počká a rozjede se. Dotyk se stojícím vozidlem neodebere nález.
+
+Rychlost řídí zrychlení, brzdná dráha a zakřivení trasy. Otáčení kol vychází z ujeté vzdálenosti. Natočení karoserie využívá dostupné fotografické pohledy na vozidlo. Sklon reaguje na rychlost, zatáčení a nerovnosti. Zvuk motoru reaguje na zatížení i vzdálenost od hráče. Přepínač **Zvuk hry** ho vypíná spolu s ostatními zvuky.
+
+Při načtení starší výpravy se poloha vozidla přizpůsobí nové trase. Nová uložení zachovávají i rozjetou rychlost, polohu na křivce a otáčení kol. Herní souřadnice nálezů se nemění.
+
 ## Světlo a voda · sestavení 43
 
 V **Nastavení** lze přepnout **Filmové efekty**. Přepínač se ukládá pro příští návštěvu. Pokud má zařízení zapnuté omezení pohybu, nová hra začíná s efekty vypnutými. Při ručním zapnutí v tomto režimu zůstávají voda i oblačnost v klidu a rychlý pohyb se nerozmazává.

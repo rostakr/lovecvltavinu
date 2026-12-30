@@ -2407,3 +2407,71 @@ test("filmové efekty respektují vodní masky a volbu hráče", async ({ page }
   expect(await page.evaluate(() => window.FieldSurface.info().shaded)).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test("řidiči před chodcem zabrzdí, vyčkají a znovu se rozjedou", async ({ page }) => {
+  await openDebug(page);
+  for (const type of ["tractor","car"]) {
+    const report=await page.evaluate(type=>{
+      const farm=type==="tractor";
+      const p={type,x:farm?300:998,y:farm?405:1080,angle:farm?-.293:-Math.PI/2,active:true};
+      const route=Drivers.configure(p);
+      const walker={...route.at(p.routeS+480),r:17,vx:0,vy:0};
+      let collision=false,braking=false;
+      for(let i=0;i<420;i++){
+        collision=Drivers.step(p,1/60,walker)||collision;
+        if(p.braking&&p.velocity>10)braking=true;
+      }
+      const stopped=p.velocity===0&&p.yielding;
+      const gap=Math.hypot(walker.x-p.x,walker.y-p.y);
+      const held=p.wheelRotation;
+      for(let i=0;i<110;i++)Drivers.step(p,1/60,walker);
+      const stable=held===p.wheelRotation;
+      walker.x+=500; walker.y+=530;
+      Drivers.step(p,.02,walker);
+      const waited=p.velocity===0;
+      for(let i=0;i<80;i++)Drivers.step(p,1/60,walker);
+      return {stopped,braking,collision,stable,waited,gap,speed:p.velocity};
+    },type);
+    expect(report).toMatchObject({stopped:true,braking:true,collision:false,stable:true,waited:true});
+    expect(report.gap).toBeGreaterThan(100);
+    expect(report.gap).toBeLessThan(185);
+    expect(report.speed).toBeGreaterThan(20);
+    expect(report.speed).toBeLessThan(110);
+  }
+});
+
+test("traktor zpomalí do oblouku a auto změní směr až mimo nábřeží", async ({page})=>{
+  await openDebug(page);
+  const runs=await page.evaluate(()=>["tractor","car"].map(type=>{
+    const farm=type==="tractor",walker={x:5000,y:5000,r:17};
+    let p={type,x:farm?300:998,y:farm?405:1080,angle:farm?-.293:-Math.PI/2,active:true};
+    Drivers.configure(p);
+    let largestTurn=0,straight=0,corner=0,turned=false,properLane=true,reloadJump=0;
+    for(let i=0;i<48*30;i++){
+      const before=p.visualAngle;
+      Drivers.step(p,1/30,walker);
+      largestTurn=Math.max(largestTurn,Math.abs(p.visualAngle-before));
+      if(Math.abs(p.turnAmount)>.8)corner=Math.max(corner,p.velocity);
+      else if(Math.abs(p.turnAmount)<.08)straight=Math.max(straight,p.velocity);
+      if(!farm&&p.y>=0&&p.y<=1200){
+        if(p.x<900||p.x>1020||Math.abs(Math.sin(p.angle))<.96)properLane=false;
+        if(Math.sin(p.angle)>.9)turned=true;
+      }else if(farm&&Math.cos(p.angle)<-.9)turned=true;
+      if(i===357){
+        const copy=JSON.parse(JSON.stringify(p));
+        Drivers.configure(copy);
+        reloadJump=Math.hypot(copy.x-p.x,copy.y-p.y);
+        p=copy;
+      }
+    }
+    return {largestTurn,straight,corner,turned,properLane,reloadJump};
+  }));
+  for (const run of runs){
+    expect(run.turned).toBe(true);
+    expect(run.properLane).toBe(true);
+    expect(run.largestTurn).toBeLessThan(.065);
+    expect(run.corner).toBeGreaterThan(25);
+    expect(run.corner).toBeLessThan(run.straight*.88);
+    expect(run.reloadJump).toBeLessThan(.01);
+  }
+});
