@@ -26,6 +26,8 @@ const mime = new Map([
   [".json", "application/json; charset=utf-8"],
   [".webmanifest", "application/manifest+json; charset=utf-8"],
   [".md", "text/markdown; charset=utf-8"],
+  [".webp", "image/webp"],
+  [".ttf", "font/ttf"],
   [".png", "image/png"],
   [".jpg", "image/jpeg"],
   [".jpeg", "image/jpeg"],
