@@ -50,6 +50,90 @@
   const tau = Math.PI * 2;
   const phase = step => ((step % tau + tau) % tau);
   const loaded = name => images[name]?.naturalWidth > 0;
+  const light = {enabled:false, reduced:false, time:0, sun:1, theme:'field'};
+  function setLighting({enabled=false, reduced=false, time=0, sun=1, theme='field'}={}) {
+    light.enabled = !!enabled;
+    light.reduced = !!reduced;
+    light.time = reduced || !Number.isFinite(time) ? 0 : time;
+    light.sun = Number.isFinite(sun) ? Math.min(1, Math.max(0, sun)) : 1;
+    light.theme = theme;
+  }
+
+  // Ellipses measured inside each painted panel or exposed bevel, in atlas pixels.
+  // [centre x, centre y, radii, tilt, material]. Glass, tyres and empty pixels
+  // never receive a painted-metal reflection. Excavator coordinates are cell-local.
+  const panels = {
+    tractor: [
+      [[455,267,125,17,-.01,0],[119,290,51,5,-.04,1],[236,109,117,13,-.04,0]],
+      [[943,309,50,45,0,0],[940,81,104,11,0,1],[822,385,38,10,.05,0]],
+      [[317,716,110,14,0,0],[185,904,34,14,-.02,0],[450,904,34,14,.02,0]],
+      [[1080,970,100,21,.62,0],[747,857,48,7,.52,1],[865,698,95,20,-.16,0]]
+    ],
+    car: [
+      [[275,853,75,5,0,1],[538,935,57,9,.22,0],[312,971,136,18,0,0]],
+      [[322,409,144,42,0,0],[318,130,67,41,0,0],[315,498,97,5,0,1]],
+      [[930,192,87,46,0,0],[937,444,117,19,0,0],[932,122,99,5,0,1]],
+      [[1057,1007,99,47,-.42,0],[807,792,81,29,-.45,0],[871,1025,70,6,.72,1]]
+    ],
+    excavator: [
+      [[297,305,62,7,-.52,1],[438,302,70,10,.42,0]],
+      [[314,293,74,7,-.58,1],[442,278,70,11,.19,0]],
+      [[309,215,85,7,-.9,1],[458,102,55,9,.11,0]],
+      [[312,215,71,7,-.67,1],[454,173,46,9,.45,0]]
+    ]
+  };
+  const housing = [[106,328,66,15,.08,0],[121,386,76,5,0,1]];
+  // Cache a GGX normal distribution for each finish. Across a curved panel
+  // radial distance approximates tangent slope relative to the half vector.
+  // Canvas gradients keep the profile smooth without any per-frame pixel work.
+  const materials = [{roughness:.43, f0:.048}, {roughness:.30, f0:.44}];
+  function makeLobe(m) {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 96;
+    const c = tile.getContext('2d');
+    const g = c.createRadialGradient(48,48,0,48,48,48);
+    const alpha2 = m.roughness ** 4;
+    for (let i=0; i<=32; i++) {
+      const r = i/32, nh2 = 1/(1 + .26*r*r);
+      const d = (alpha2 / (1 + nh2*(alpha2-1))) ** 2;
+      g.addColorStop(r, 'rgba(255,230,191,' + (d*(1-r*r)) + ')');
+    }
+    c.fillStyle = g;
+    c.fillRect(0,0,96,96);
+    return tile;
+  }
+  function highlights(ctx, patches, angle, step, moving) {
+    const night = light.theme === 'night';
+    // At Besednice the warm work lamps remain on after sunset.
+    const energy = night ? .50 : light.sun;
+    if (!energy) return;
+    const travel = moving && !light.reduced ? step : 0;
+    const azimuth = angle + .45 + .62*Math.sin(light.time*.58 + travel*.22);
+    const nl = .54 + .3*Math.cos(azimuth), nv = .74;
+    const vh = Math.sqrt((1 + nl*nv + .63*Math.sqrt(1-nl*nl)*Math.cos(azimuth))*.5);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const opacity = ctx.globalAlpha;
+    for (const [x,y,a,b,tilt,mat] of patches) {
+      const m = materials[mat];
+      if (!m.tile) m.tile = makeLobe(m);
+      const f = m.f0 + (1-m.f0)*(1-vh)**5; // Schlick Fresnel
+      const k = (1+m.roughness)**2/8;
+      const geometry = nl*nv / ((nl*(1-k)+k)*(nv*(1-k)+k));
+      const peak = f*geometry / (4*nv*Math.PI*m.roughness**4);
+      const drift = Math.sin(azimuth + tilt*2 + x*.006);
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.rotate(tilt);
+      ctx.beginPath();
+      ctx.ellipse(0,0,a,b,0,0,tau);
+      ctx.clip();
+      ctx.globalAlpha = opacity * energy * (.3 + .15*nl) * peak/(peak+.2);
+      ctx.drawImage(m.tile, a*(drift*.7-.93), -1.35*b, a*1.86, 2.7*b);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   function sprite(ctx, atlas, rect, scale, flip) {
     if (!loaded(atlas)) return;
     const [sx, sy, sw, sh, px, py] = rect;
@@ -117,7 +201,7 @@
     ctx.drawImage(images[atlas], x - r, y - r, 2*r, 2*r, -r, -r, 2*r, 2*r);
     ctx.restore();
   }
-  function vehicle(ctx, type, h, angle, step, moving) {
+  function vehicle(ctx, type, h, angle, step, moving, speed) {
     if (!loaded(type)) return;
     const sin = Math.sin(angle), flip = Math.cos(angle) < 0;
     const dir = sin > .93 ? 1 : sin > .37 ? 3 : sin < -.68 ? 2 : 0;
@@ -128,6 +212,27 @@
     contact(ctx, width, h * (dir ? .2 : .13));
     if (moving) ctx.translate(0, h * Math.sin(step * 3) * .005);
     sprite(ctx, type, pose, scale, flip);
+    if (light.enabled) {
+      // Short exposure along the velocity vector. Brake to a completely sharp
+      // image at walking speed, or whenever reduced motion is requested.
+      const velocity = Number.isFinite(speed) ? speed : tractor ? 115 : 190;
+      const blur = Math.min(2.4, Math.max(0, velocity-75) / 68);
+      if (moving && !light.reduced && blur > .1) {
+        ctx.save();
+        const dx = Math.cos(angle)*blur, dy = sin*blur;
+        ctx.globalAlpha *= Math.min(.17, blur*.12);
+        ctx.translate(-dx, -dy);
+        sprite(ctx, type, pose, scale, flip);
+        ctx.translate(2*dx, 2*dy);
+        sprite(ctx, type, pose, scale, flip);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.scale(flip ? -scale : scale, scale);
+      ctx.translate(-pose[4], -pose[5]);
+      highlights(ctx, panels[type][dir], angle, step, moving);
+      ctx.restore();
+    }
     if (!dir && moving) {
       ctx.scale(flip ? -scale : scale, scale);
       ctx.translate(-pose[4], -pose[5]);
@@ -140,7 +245,7 @@
       }
     }
   }
-  function excavator(ctx, h, angle, step) {
+  function excavator(ctx, h, angle, step, moving) {
     if (!loaded('machines')) return;
     const f = Math.round(phase(step) * 4 / tau) % 4;
     const sx = f % 2 * 627, sy = f > 1 ? 627 : 0;
@@ -149,18 +254,25 @@
     if (Math.cos(angle) < 0) ctx.scale(-1, 1);
     ctx.scale(scale, scale);
     ctx.drawImage(images.machines, sx, sy, 627, 627, -164, -505, 627, 627);
+    if (light.enabled) {
+      ctx.save();
+      ctx.translate(-164,-505);
+      highlights(ctx, housing, angle, step, moving);
+      highlights(ctx, panels.excavator[f], angle + step*.2, step, moving);
+      ctx.restore();
+    }
     ctx.globalCompositeOperation = 'lighter';
     const glow = 46 + 18 * Math.sin(step * 4);
     falloff(ctx, -28, -328, glow, glow, 'rgba(255,131,32,.69)');
   }
-  function draw(ctx, type, x, y, height, angle = 0, step = 0, moving = false) {
+  function draw(ctx, type, x, y, height, angle = 0, step = 0, moving = false, speed) {
     if (!(height > 0)) return;
     ctx.save();
     ctx.translate(x, y);
-    if (type === 'excavator') excavator(ctx, height, angle, step);
-    else if (type === 'tractor' || type === 'car') vehicle(ctx, type, height, angle, step, moving);
+    if (type === 'excavator') excavator(ctx, height, angle, step, moving);
+    else if (type === 'tractor' || type === 'car') vehicle(ctx, type, height, angle, step, moving, speed);
     else person(ctx, type, height, angle, step, moving);
     ctx.restore();
   }
-  window.Actors = Object.freeze({ draw, ready });
+  window.Actors = Object.freeze({ draw, ready, setLighting });
 })();

@@ -119,7 +119,7 @@
     </footer>
   </section>
   <section id="journalScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="journalTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="journalClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="journalTitle">Moje sbírka</h2><p id="journalInfo"></p><div id="showcase"></div><div id="catalog"></div></div></section>
-  <section id="settingsScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="settingsClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="settingsTitle">Nastavení</h2><button class="option" type="button" role="switch" aria-checked="true" id="soundOption">Zvuk hry<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="guideOption">Směrová nápověda<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="runOption">Rychlejší chůze<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="fxOption">Částice a odlesky<i></i></button></div></section>
+  <section id="settingsScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="settingsClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="settingsTitle">Nastavení</h2><button class="option" type="button" role="switch" aria-checked="true" id="soundOption">Zvuk hry<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="guideOption">Směrová nápověda<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="runOption">Rychlejší chůze<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="fxOption">Filmové efekty<i></i></button></div></section>
   <section id="routeScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="routeTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="routeClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="routeTitle">Trasa výpravy</h2><div id="locationPhoto"></div><h3 id="locationName"></h3><p id="locationInfo"></p><div class="locationNav"><button type="button" class="round-tool" aria-label="Předchozí lokalita" title="Předchozí lokalita" id="prevLocation"><svg class="ic ic-prev" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l-7 7 7 7"/></svg></button><span id="locationNo"></span><button type="button" class="round-tool" aria-label="Další lokalita" title="Další lokalita" id="nextLocation"><svg class="ic ic-next" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l7 7-7 7"/></svg></button></div></div></section>
   <section id="restartScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="restartTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="restartClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="restartTitle">Nová výprava</h2><p>Nová výprava nahradí tu rozehranou. Chceš začít znovu od Chlumu?</p><button class="primary-button" id="restartAccept" type="button">Začít znovu</button></div></section>
 
@@ -274,8 +274,11 @@
 
   <noscript><div class="noscript">Hra potřebuje zapnutý JavaScript.</div></noscript>
 </main>
-<script src="./actors.js"></script>
+<script src="./hydrology.js"></script>
+<script src="./surface.js"></script>
+<script src="./air.js"></script>
+<script src="./actors.js?rev=43"></script>
 <script src="./sound.js"></script>
-<script src="./game.js?rev=42"></script>
+<script src="./game.js?rev=43"></script>
 </body>
 </html>
