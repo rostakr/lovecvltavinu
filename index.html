@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#3A006E">
+  <meta name="theme-color" content="#10190e">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Lovec vltavínů">
@@ -13,13 +13,11 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-180.png">
   <link rel="stylesheet" href="./style.css">
-  <style>
-    /* Keep the event logo visible even with stale cached stylesheet rules. */
-    #titleScreen .nzv-brand-lockup{display:block!important;visibility:visible!important;opacity:1!important;width:clamp(128px,11vw,164px);aspect-ratio:560/545;background:#fff;border:2px solid #3A006E;border-radius:16px;box-shadow:0 7px 20px rgba(58,0,110,.22);overflow:hidden;position:relative;z-index:10}
-    #titleScreen .nzv-brand-lockup img{display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;object-fit:contain!important;position:relative;z-index:11}
-    @media(max-width:760px){#titleScreen .nzv-brand-lockup{width:112px}}
-    @media(max-height:490px) and (orientation:landscape){#titleScreen .nzv-brand-lockup{width:82px}}
-  </style>
+  <link rel="preload" href="./art/menu.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="./fonts/Condensed.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./panels.css">
+  <link rel="stylesheet" href="./theme.css">
+  <link rel="icon" href="./icon-192.png">
   <title>Lovec vltavínů: Na zelené vlně</title>
 </head>
 <body>
@@ -33,9 +31,9 @@
         <div class="mission-copy"><small id="placeLabel">CHLUM</small><strong id="objectiveLabel">Najdi 6 vltavínů</strong></div>
       </div>
       <div class="system-panel">
-        <div class="bag-pill" aria-label="Počet kamenů"><span>◆</span><b id="bagValue">0</b></div>
+        <button type="button" class="bag-pill" id="openBag" aria-label="Prohlédnout sbírku"><svg class="ic ic-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 7 0 0 1 16 0v10q0 2-2 2H6q-2 0-2-2zM9 3V1h6v2M8 21v-7q0-2 2-2h4q2 0 2 2v7M9 8h6M2 12v5m20-5v5"/></svg><b id="bagValue">0</b></button>
         <button id="soundButton" class="icon-button" type="button" aria-label="Zvuk">♫</button>
-        <button id="pauseButton" class="icon-button" type="button" aria-label="Pauza">Ⅱ</button>
+        <button id="pauseButton" class="icon-button" type="button" aria-label="Pauza"><svg class="ic ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14"/></svg></button>
       </div>
     </div>
     <div id="heatPill" class="danger-meter" aria-label="Pozornost hlídky">
@@ -48,6 +46,8 @@
       <span id="bossPhase">STOPUJ HO</span>
     </div>
     <div id="dangerBanner" class="danger-banner hidden"><span>⚠</span><strong id="dangerText">VE SVĚTLE</strong></div>
+    <div id="walkHelp"><span><kbd>WASD</kbd> Pohyb</span><button type="button" id="mainAction"><svg class="ic ic-radar" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 9-9"/></svg><b id="mainVerb">Radar</b> <kbd>Mezerník</kbd></button><span><kbd>Shift</kbd> Sprint</span></div>
+    <div id="compassBar" aria-hidden="true"></div>
     <div id="combo" class="combo hidden">KOMBO ×2</div>
     <div id="hint" class="hint hidden">Rozhlédni se po okolí</div>
     <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -76,37 +76,52 @@
     </button>
   </section>
 
-  <section id="titleScreen" class="screen visible">
-    <div class="title-art" aria-hidden="true">
-      <div class="moon"></div><div class="ridge r1"></div><div class="ridge r2"></div>
-      <div class="field-lines"></div><div class="title-gem">◆</div>
-    </div>
-    <div class="title-copy">
-      <div class="menu-brand-row">
-        <a class="nzv-brand-lockup" href="https://www.nazelenevlne.cz" target="_blank" rel="noopener noreferrer" aria-label="Na zelené vlně – informace o akci">
-          <img src="./assets/ui/nzv-logo-purple.png" alt="Na zelené vlně" width="560" height="545" decoding="sync" fetchpriority="high">
-        </a>
-        <p class="eyebrow campaign-eyebrow">HRA K AKCI NA ZELENÉ VLNĚ 2026</p>
+
+  <section id="titleScreen" class="screen visible" aria-labelledby="gameTitle">
+    <div class="cover-art" aria-hidden="true"></div>
+    <div class="motes" aria-hidden="true"></div>
+    <header class="mast">
+      <div class="origin">
+        <svg viewBox="0 0 60 41" width="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M3 31 18 13l6 6L34 5l22 26M15 17l3 2 3-2m6-2 5 2 3-5 4 3 2-1M6 35h46m-38 4h29"/>
+          <path d="M18 31v-9m-4 6 4-6 4 6m-10 3 6-6 6 6m9 0V19m-4 6 4-6 4 6m-9 4 5-6 5 6m-11 2 6-5 6 5m5 0v-9m-4 7 4-7 4 7m-9 2 5-5 5 5"/>
+          <circle cx="23" cy="7" r="3" fill="currentColor" stroke="none"/>
+        </svg><span>JIŽNÍ ČECHY</span>
       </div>
-      <h1>Lovec<br><span>vltavínů</span></h1>
+      <div class="tools"><button type="button" class="round-tool" aria-label="Zvuk" title="Zvuk" id="menuSound"><svg class="ic ic-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14"/></svg></button><button type="button" class="round-tool" aria-label="Nastavení" title="Nastavení" id="settingsButton"><svg class="ic ic-settings" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9m4 0h3m-16 6h3m4 0h9M4 18h9m4 0h3M17 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg></button><button type="button" class="round-tool" aria-label="Celá obrazovka" title="Celá obrazovka" id="fullButton"><svg class="ic ic-full" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div>
+    </header>
+    <div class="hero">
+      <h1 id="gameTitle"><span>Lovec</span> <span>vltavínů</span></h1>
       <p class="subtitle">Nasbírej nejkrásnější vltavíny a doraz s nimi na akci <strong>Na zelené vlně</strong> v KD Slávii.</p>
-      <div id="campaignEventCard" class="campaign-event-card" aria-label="Na zelené vlně, 19. září 2026, České Budějovice, KD Slávie">
-        <div class="event-date"><small>KDY</small><strong>19. ZÁŘÍ 2026</strong></div>
-        <div class="event-place"><small>KDE</small><strong>KD SLÁVIE</strong><span>České Budějovice</span></div>
+      <div class="journey-actions">
+        <button id="continueButton" class="launch hidden" type="button"><svg class="ic ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5q0-2 2-1l12 7.5q1.5 1 0 2L8 20.5q-2 1-2-1z"/></svg>POKRAČOVAT</button>
+        <button id="playButton" class="launch" type="button"><svg class="ic ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5q0-2 2-1l12 7.5q1.5 1 0 2L8 20.5q-2 1-2-1z"/></svg><span>VYRAZIT ZA VLTAVÍNY</span></button>
       </div>
-      <div class="campaign-storyline" aria-label="Pět lokalit, jedna sbírka, finále na akci">
-        <span>5 LOKALIT</span><i>•</i><span>1 SBÍRKA</span><i>•</i><strong>FINÁLE NA AKCI</strong>
-      </div>
-      <button id="playButton" class="play-button" type="button"><span>VYRAZIT ZA VLTAVÍNY</span><small>cesta končí v KD Slávii</small></button>
-      <button id="continueButton" class="continue-button hidden" type="button">POKRAČOVAT VE VÝPRAVĚ</button>
-      <div class="title-tools menu-tools">
-        <button id="howButton" class="menu-link-button" type="button">Jak hrát</button>
-        <button id="recordsButton" class="menu-link-button" type="button">Rekordy</button>
-        <a class="menu-link-button campaign-link" href="https://www.nazelenevlne.cz" target="_blank" rel="noopener noreferrer">O akci ↗</a>
-      </div>
-      <p class="version">v5.4.2 · Lovec vltavínů × Na zelené vlně 2026</p>
+      <nav class="links" aria-label="Nabídka hry">
+        <button id="howButton" type="button"><svg class="ic ic-book" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Jak hrát</button>
+        <button id="galleryButton" type="button"><svg class="ic ic-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 7 0 0 1 16 0v10q0 2-2 2H6q-2 0-2-2zM9 3V1h6v2M8 21v-7q0-2 2-2h4q2 0 2 2v7M9 8h6M2 12v5m20-5v5"/></svg>Sbírka</button>
+        <button id="recordsButton" type="button"><svg class="ic ic-cup" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v5a6 6 0 0 1-12 0zm0 2H2q0 6 5 6m11-6h4q0 6-5 6m-5 3v5m-4 1h8"/></svg>Rekordy</button>
+      </nav>
     </div>
+    <footer class="foot">
+      <div class="event">
+        <a class="nzv-brand-lockup" href="https://www.nazelenevlne.cz" target="_blank" rel="noopener noreferrer" aria-label="Na zelené vlně – informace o akci">
+          <img src="./assets/ui/nzv-logo-purple.png" alt="Na zelené vlně" width="176" height="173">
+        </a>
+        <a id="campaignEventCard" href="https://www.nazelenevlne.cz" target="_blank" rel="noopener noreferrer">
+          <strong>Na zelené vlně <svg class="ic ic-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6 M7 6h11v11"/></svg></strong>
+          <span>19. ZÁŘÍ 2026 <i>·</i> KD SLÁVIE <i>·</i> České Budějovice</span>
+        </a>
+      </div>
+      <div class="trip"><span class="campaign-storyline visually-hidden">5 LOKALIT · 1 SBÍRKA · FINÁLE NA AKCI</span>
+      <button type="button" data-place="0"><i></i>Chlum</button><button type="button" data-place="1"><i></i>Ločenice</button><button type="button" data-place="2"><i></i>Nesměň</button><button type="button" data-place="3"><i></i>Besednice</button><button type="button" data-place="4"><i></i>Malše</button></div>
+      <small class="visually-hidden">v5.4.2</small>
+    </footer>
   </section>
+  <section id="journalScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="journalTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="journalClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="journalTitle">Moje sbírka</h2><p id="journalInfo"></p><div id="showcase"></div><div id="catalog"></div></div></section>
+  <section id="settingsScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="settingsClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="settingsTitle">Nastavení</h2><button class="option" type="button" role="switch" aria-checked="true" id="soundOption">Zvuk hry<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="guideOption">Směrová nápověda<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="runOption">Rychlejší chůze<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="fxOption">Částice a odlesky<i></i></button></div></section>
+  <section id="routeScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="routeTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="routeClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="routeTitle">Trasa výpravy</h2><div id="locationPhoto"></div><h3 id="locationName"></h3><p id="locationInfo"></p><div class="locationNav"><button type="button" class="round-tool" aria-label="Předchozí lokalita" title="Předchozí lokalita" id="prevLocation"><svg class="ic ic-prev" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l-7 7 7 7"/></svg></button><span id="locationNo"></span><button type="button" class="round-tool" aria-label="Další lokalita" title="Další lokalita" id="nextLocation"><svg class="ic ic-next" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l7 7-7 7"/></svg></button></div></div></section>
+  <section id="restartScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="restartTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="restartClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="restartTitle">Nová výprava</h2><p>Nová výprava nahradí tu rozehranou. Chceš začít znovu od Chlumu?</p><button class="primary-button" id="restartAccept" type="button">Začít znovu</button></div></section>
 
   <section id="briefScreen" class="screen" aria-labelledby="briefTitle" aria-describedby="briefText" tabindex="-1">
     <div class="brief-card">
@@ -149,7 +164,7 @@
   <section id="identifyScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="sampleTitle" aria-describedby="sampleDescription" tabindex="-1">
     <div class="identify-card">
       <p class="eyebrow">RYCHLÉ URČENÍ</p>
-      <div id="sampleGem" class="sample-gem">◆</div>
+      <button type="button" id="sampleGem" class="sample-gem" aria-label="Detail vzorku" aria-pressed="false"><svg class="ic ic-lens" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6M7 10h6m-3-3v6"/></svg></button>
       <h2 id="sampleTitle">Zelený vzorek</h2>
       <p id="sampleDescription"></p>
       <div class="identify-buttons">
@@ -244,8 +259,8 @@
     <div class="how-card">
       <p class="eyebrow">POHYB + JEDNO AKČNÍ TLAČÍTKO</p><h2 id="howTitle">Jak se hraje</h2>
       <div class="how-grid">
-        <div><b>1</b><strong>Pohyb</strong><p>Mobil: pohybuj se levým joystickem. Na klávesnici použij WASD nebo šipky.</p></div>
-        <div><b>2</b><strong>Radar a akce</strong><p>Radar odhaluje skryté nálezy. U cíle se akce sama změní na sběr, kopání, rozhovor nebo zahrabání. Na klávesnici použij mezerník.</p></div>
+        <div><b>1</b><strong>Pohyb</strong><p>Mobil: pohybuj se levým joystickem. Na počítači použij WASD nebo šipky a pro sprint drž Shift. Také můžeš klepnout do terénu nebo přímo na odhalený cíl.</p></div>
+        <div><b>2</b><strong>Radar a akce</strong><p>Radar odhaluje skryté nálezy. U cíle se akce sama změní na sběr, kopání, rozhovor nebo zahrabání. Na klávesnici použij mezerník. R spustí radar i u postavy.</p></div>
         <div><b>3</b><strong>Pozornost</strong><p>Hluk a pobyt ve světle zvyšují pozornost. Při dopadení můžeš přijít o jeden z méně cenných kamenů.</p></div>
         <div><b>4</b><strong>Kombo</strong><p>Rychlé správné nálezy násobí skóre. Vzácný kus kombo prodlouží.</p></div>
       </div>
@@ -259,6 +274,8 @@
 
   <noscript><div class="noscript">Hra potřebuje zapnutý JavaScript.</div></noscript>
 </main>
-<script src="./game.js"></script>
+<script src="./actors.js"></script>
+<script src="./sound.js"></script>
+<script src="./game.js?rev=42"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@
   const controls = $("controls");
 
   const screens = {
+    journal:$("journalScreen"),settings:$("settingsScreen"),route:$("routeScreen"),restart:$("restartScreen"),
     title: $("titleScreen"), brief: $("briefScreen"), dig: $("digScreen"), identify: $("identifyScreen"),
     dialog: $("dialogScreen"), fraud: $("fraudScreen"), perk: $("perkScreen"), expertise: $("expertiseScreen"), jury: $("juryScreen"), result: $("resultScreen"),
     pause: $("pauseScreen"), how: $("howScreen"), records: $("recordsScreen")
@@ -176,6 +177,7 @@
       }));
     }
     start() {
+      if(this.enabled){ambience.setEnabled(true);ambience.pause(false)}
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) {
@@ -199,6 +201,7 @@
     }
     setEnabled(value,{resume=true}={}) {
       this.enabled = Boolean(value);
+      if(!this.enabled||this.started)ambience.setEnabled(this.enabled);
       if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.enabled ? .42 : 0, this.ctx.currentTime, .03);
       if (!this.enabled) {
         this.pauseAll();
@@ -210,6 +213,7 @@
     setTheme(theme) {
       const changed = this.theme !== theme;
       this.theme = theme;
+      ambience.setLevel(LEVELS.findIndex(l=>l.music===theme));
       if (changed && this.started && this.enabled && !this.lifecyclePaused) this.playMusic(true);
     }
     fadeMusic(target,duration=420,done=null,token=this.musicToken){
@@ -290,6 +294,7 @@
       this.activeSources.clear();
     }
     pauseAll(){
+      ambience.pause(true);
       this.lifecyclePaused=true;
       this.pauseMusic();
       this.stopScore();
@@ -297,6 +302,7 @@
       if(this.ctx?.state==="running")this.ctx.suspend().catch(()=>{});
     }
     resumeAll(){
+      if(this.enabled&&this.started)ambience.pause(false);
       if(!this.enabled||!this.started)return;
       this.lifecyclePaused=false;
       if(this.ctx?.state==="suspended")this.ctx.resume().catch(()=>{});
@@ -371,6 +377,247 @@
     update() {}
   }
   const audio = new AudioEngine();
+  // Expedition UI. Keep preferences independent of story checkpoints.
+  const ambience = new ExpeditionAudio();
+  const preferenceKey = "lovecFieldOptions1";
+  const prefs = {guide:true,run:false,fx:!reducedMotion,sound:true};
+  try {
+    const saved=JSON.parse(storage.get(preferenceKey));
+    for(const k in prefs) if(typeof saved?.[k]==="boolean")prefs[k]=saved[k];
+  } catch {}
+  const loadedArt = new Map();
+  function art(name) {
+    if(!loadedArt.has(name)){
+      const image = new Image();
+      image.src="./art/"+name+".webp";
+      loadedArt.set(name,image);
+    }
+    return loadedArt.get(name);
+  }
+  function bitmapReady(img){return img.complete && img.naturalWidth>0}
+  let actorsReady=false;
+  window.Actors?.ready.then(available=>{actorsReady=available});
+  const specimenSheet=art("stones");
+  const sampleIndex=sample=>[1,6,5,7,0,8][SAMPLES.findIndex(s=>s.title===sample?.title)]??(sample?.real?0:6);
+  const specimenIndex=s=>s.rarity==="hedgehog"?3:s.rarity==="rare"?4:s.rarity==="good"?1:[0,2,5][Math.round(s.weight*100)%3];
+  function specimenCSS(n){return (n%3*50)+"% "+Math.floor(n/3)*50+"%"}
+  function specimenHTML(s){return '<span aria-hidden="true" class="stone-art" style="background-position:'+specimenCSS(specimenIndex(s))+'"></span>'}
+  function storedJourney(full=false){
+    try{
+      const data=JSON.parse(storage.get(SAVE_KEY));
+      return full?data:(data?.state||data||null);
+    }catch{return null}
+  }
+  function refreshPath(){
+    const level=clamp(Number(storedJourney()?.levelIndex)||0,0,4);
+    document.querySelectorAll(".trip button").forEach((btn,i)=>{
+      btn.classList.toggle("here",level===i);
+      btn.classList.toggle("past",level>i);
+      if(level===i)btn.setAttribute("aria-current","step");
+      else btn.removeAttribute("aria-current");
+    });
+  }
+  let routeIndex=0, journalFromPlay=false;
+  function showLocation(n){
+    routeIndex=(n+LEVELS.length)%LEVELS.length;
+    const loc=LEVELS[routeIndex];
+    $("locationPhoto").style.backgroundImage='url("'+art(loc.id).src+'")';
+    $("locationNo").textContent=String(routeIndex+1).padStart(2,"0")+" / 05";
+    $("locationName").textContent=loc.name+" · "+loc.title;
+    $("locationInfo").textContent=loc.goal;
+    if(activeScreen!==screens.route)openAuxiliary(screens.route);
+  }
+  function openJournal(){
+    journalFromPlay=mode==="playing";
+    if(journalFromPlay)pause();
+    let stones=state.stones;
+    if(!journalFromPlay){
+      const journey=storedJourney();
+      let saved=journey?.stones;
+      if(!journey)try{saved=JSON.parse(storage.get("lovecLastExhibit"))}catch{}
+      stones=Array.isArray(saved)?saved.slice(0,100).map((s,i)=>normalizeStone(s,i)).filter(Boolean):[];
+    }
+    const catalog=$("catalog"), stage=$("showcase");
+    catalog.replaceChildren();stage.replaceChildren();
+    function select(s,index){
+      Array.from(catalog.children).forEach((b,i)=>b.setAttribute("aria-pressed",String(index===i)));
+      stage.innerHTML=specimenHTML(s)+"<strong>"+escapeHtml(s.name)+" · "+s.weight.toFixed(2).replace(".",",")+" g</strong><p>"+stoneMeta(s,{includeCertificate:true})+"</p>";
+    }
+    $("journalInfo").textContent=stones.length?"Počet nálezů "+stones.length+"  ·  Celkem "+stones.reduce((sum,s)=>sum+s.weight,0).toFixed(2).replace(".",",")+" g":"Sbírka zatím čeká na první nález. V Chlumu spusť radar a dojdi k odhalenému kameni.";
+    if(!stones.length)stage.innerHTML='<span class="stone-art" aria-hidden="true" style="opacity:.45;filter:grayscale(1);background-position:50% 0"></span>';
+    stones.forEach((s,i)=>{
+      const b=document.createElement("button");
+      b.innerHTML=specimenHTML(s);b.setAttribute("aria-label",s.name+" "+(i+1));
+      b.addEventListener("click",()=>select(s,i));catalog.append(b);
+    });
+    if(stones.length)select(stones[0],0);
+    openAuxiliary(screens.journal);
+  }
+  function dismissFieldScreen(){
+    if(activeScreen===screens.journal && journalFromPlay){
+      journalFromPlay=false;
+      resume();
+    }else closeAuxiliary(activeScreen);
+  }
+  const soundPath="M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14";
+  const mutePath="M3 9h4l5-4v14l-5-4H3z M16 9l6 6m0-6-6 6";
+  function displaySettings(){
+    document.querySelector(".motes").hidden=!prefs.fx||reducedMotion;
+    for(const k of Object.keys(prefs))$(k+"Option").setAttribute("aria-checked",String(prefs[k]));
+    $("menuSound").querySelector("path").setAttribute("d",prefs.sound?soundPath:mutePath);
+    $("menuSound").setAttribute("aria-pressed",String(prefs.sound));
+    $("menuSound").title=prefs.sound?"Vypnout zvuk":"Zapnout zvuk";
+    $("menuSound").setAttribute("aria-label",$("menuSound").title);
+  }
+  function changeOption(k){
+    prefs[k]=!prefs[k];
+    if(k==="sound"){
+      state.sound=audio.setEnabled(prefs.sound);
+      if(state.sound)audio.start();
+      const session=storedJourney(true);
+      if(session && typeof session==="object"){
+        const savedState=session.state&&typeof session.state==="object"?session.state:session;
+        savedState.sound=state.sound;storage.set(SAVE_KEY,JSON.stringify(session));
+      }
+      syncSoundButton();
+    }
+    storage.set(preferenceKey,JSON.stringify(prefs));displaySettings();
+  }
+  function bindFieldUI(){
+    app.classList.toggle("touch",isTouch);
+    const session=storedJourney();
+    if(typeof session?.sound==="boolean")prefs.sound=session.sound;
+    state.sound=prefs.sound;
+    if(!prefs.sound)audio.setEnabled(false);
+    for(let i=0;i<34;i++){
+      const dot=document.createElement("i");
+      dot.style.cssText="left:"+((i*37)%86+10)+"%;top:"+((i*53)%83+12)+"%;animation-delay:-"+(i%13)+".3s;animation-duration:"+(6+i%9)+"s";
+      document.querySelector(".motes").append(dot);
+    }
+    // WebKit does not always focus a clicked button before opening a dialog.
+    for(const id of ["howButton","recordsButton","settingsButton","galleryButton","playButton","resultRecordsButton"])$(id).addEventListener("click",event=>focusElement(event.currentTarget),true);
+    $("settingsButton").onclick=()=>openAuxiliary(screens.settings);
+    $("galleryButton").onclick=$("openBag").onclick=openJournal;
+    $("restartAccept").onclick=startNew;
+    for(const name of ["settings","journal","route","restart"])$(name+"Close").onclick=dismissFieldScreen;
+    for(const k of Object.keys(prefs))$(k+"Option").onclick=()=>changeOption(k);
+    $("menuSound").onclick=()=>changeOption("sound");
+    document.querySelectorAll(".trip button").forEach(b=>b.onclick=()=>showLocation(Number(b.dataset.place)));
+    $("prevLocation").onclick=()=>showLocation(routeIndex-1);
+    $("nextLocation").onclick=()=>showLocation(routeIndex+1);
+    $("sampleGem").onclick=e=>{
+      const b=e.currentTarget;
+      b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));
+    };
+    const screenButton=$("fullButton");
+    if(!document.fullscreenEnabled)screenButton.style.display="none";
+    screenButton.onclick=async()=>{
+      try{
+        if(document.fullscreenElement)await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      }catch{screenButton.style.display="none"}
+    };
+    document.addEventListener("fullscreenchange",()=>{
+      screenButton.title=document.fullscreenElement?"Ukončit celou obrazovku":"Celá obrazovka";
+      screenButton.setAttribute("aria-label",screenButton.title);
+    });
+    $("mainAction").onclick=()=>{if(mode==="playing"){focusElement(canvas);performAction()}};
+    canvas.addEventListener("click",travelTo);
+    canvas.addEventListener("contextmenu",e=>{if(mode==="playing"){e.preventDefault();lookAround()}});
+    document.addEventListener("pointerover",e=>{
+      if(e.pointerType==="mouse"&&e.target.closest("button"))ambience.play("hover")
+    });
+    displaySettings();refreshPath();art("chlum");
+  }
+
+  // Point and walk. A click on a discovered object queues just that interaction.
+  let waypoint=null, sprint=false, zoom=1, navText="", navAngle=0;
+  function viewSize(){
+    zoom=Math.max(viewport.w/1800,viewport.h/1200,clamp(Math.max(viewport.w/1300,viewport.h/950),.82,1.34));
+    return {w:viewport.w/zoom,h:viewport.h/zoom};
+  }
+  function followPlayer(dt){
+    if(!world||world.referenceScene)return;
+    const size=viewSize(),factor=dt?1-Math.exp(-7*dt):1;
+    const xMax=Math.max(0,world.w-size.w), yMax=Math.max(0,world.h-size.h);
+    camera.x=clamp(lerp(camera.x,clamp(player.x-size.w/2,0,xMax),factor),0,xMax);
+    camera.y=clamp(lerp(camera.y,clamp(player.y-size.h*.57,0,yMax),factor),0,yMax);
+  }
+  function travelTo(event){
+    if(mode!=="playing"||theftAlertShown||world.runtime.arrivalIncidentActive)return;
+    const rect=canvas.getBoundingClientRect();
+    const spot={x:(event.clientX-rect.left)/zoom+camera.x,y:(event.clientY-rect.top)/zoom+camera.y};
+    const selectable=[
+      ...world.items.filter(o=>o.active&&!o.hidden),
+      ...world.hotspots.filter(o=>o.active&&o.revealed),
+      ...world.props.filter(o=>o.type==="npc"&&!o.used),
+      ...(world.rival?.active?[world.rival]:[world.exit])
+    ];
+    const hit=selectable.find(o=>{
+      if(!o)return false;
+      const extent=o.name?130:(o===world.exit||o.type==="paper"||o.type==="clue"||o.needsFill||o.special==="hedgehog")?80:0;
+      return dist(spot,o)<44 || (Math.abs(spot.x-o.x)<52 && spot.y<o.y && spot.y>o.y-extent);
+    });
+    if(!hit && (dist(spot,player)<40 || (Math.abs(spot.x-player.x)<24 && spot.y<player.y && spot.y>player.y-80))){
+      waypoint=null;performAction();return;
+    }
+    waypoint={ref:hit,target:hit||spot,time:0};
+    focusElement(canvas);
+  }
+  function travel(dt){
+    if(!waypoint)return;
+    if(Math.hypot(input.x,input.y)>.04){waypoint=null;return}
+    const {ref,target}=waypoint, length=dist(player,target);
+    waypoint.time+=dt;
+    if(waypoint.time>9||ref?.active===false){waypoint=null;stopPlayerMotion();return}
+    if(length<(ref?35:6)){
+      stopPlayerMotion();
+      if(ref&&ref===world.rival&&ref.name==="karel"&&ref.stunTimer<=0)return;
+      waypoint=null;
+      if(ref){findNearest();if(nearest?.ref===ref)performAction()}
+      return;
+    }
+    const speed=clamp(length/85,.42,1);
+    input.x=(target.x-player.x)/length*speed;input.y=(target.y-player.y)/length*speed;
+    updatePlayerMovement(dt);
+    input.x=input.y=0;
+  }
+  function waypointTarget(){
+    if(world.rival?.active)return world.rival;
+    if(goalComplete())return world.exit;
+    const r=world.runtime;
+    if(world.id==="nesmen"&&!r.permit)return world.props.find(o=>o.type==="npc");
+    if(world.id==="malse"&&r.certificateRecovered&&(!r.registered||r.papers>=3))return world.exit;
+    const things=[...world.items.filter(o=>o.active&&
+      (world.id!=="malse"||r.registered||o.special==="certificate")),...world.hotspots.filter(o=>o.active)];
+    const priority=o=>dist(player,o)+(o.hidden||o.needsFill&&!o.revealed?160:0)-(o.type==="hole"?700:0);
+    return things.sort((a,b)=>priority(a)-priority(b))[0];
+  }
+  function updateGuide(){
+    const target=prefs.guide?waypointTarget():null;
+    const nav=$("compassBar");
+    const distance=target?dist(player,target):0;
+    const seek=target?.hidden||target?.needsFill&&!target.revealed;
+    const canScan=seek&&distance<=305+state.perks.scanner*55;
+    let text="";
+    if(target){
+      text=target===world.exit?(world.id==="malse"?"Slávie":"Odchod"):target===world.rival?(target.stunTimer>0?"Chyť ho!":"Dostihni ho"):target.type==="npc"?target.name:target.type==="hole"?"Zahrabat":seek?(canScan?"Spusť radar":"Stopa"):target.type==="paper"?"Dokument":"Nález";
+      if(!canScan&&distance>68)text+=" · "+Math.ceil(distance/42)+" m";
+      else if(distance<=68&&nearest?.ref===target)text=actionPresentation(nearest)[1];
+    }
+    if(text!==navText||nav.textContent!==text){
+      navText=text;
+      nav.innerHTML=text?'<svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 18 18 10 14 2 18Z"/></svg>'+escapeHtml(text):"";
+    }
+    if(target&&nav.firstElementChild){
+      navAngle=Math.atan2(target.y-player.y,target.x-player.x)+Math.PI/2;
+      nav.firstElementChild.style.transform="rotate("+navAngle+"rad)";
+    }
+    const verb=nearest?actionPresentation(nearest)[1]:scanCooldown>0?"Radar · "+scanCooldown.toFixed(1).replace(".",",")+" s":"Radar";
+    if($("mainVerb").textContent!==verb)$("mainVerb").textContent=verb;
+    $("mainAction").classList.toggle("ready",!!nearest);
+  }
+
 
   function freshState() {
     return {
@@ -572,8 +819,9 @@
       return true;
     } catch { return false; }
   }
-  function refreshContinue(){ $("continueButton").classList.toggle("hidden",!storage.get(SAVE_KEY)); }
+  function refreshContinue(){refreshPath(); $("continueButton").classList.toggle("hidden",!storage.get(SAVE_KEY)); }
   function syncSoundButton(){
+    prefs.sound=state.sound;displaySettings();
     const button=$("soundButton");if(!button)return;
     button.textContent=state.sound?"♫":"×";
     button.setAttribute("aria-pressed",state.sound?"true":"false");
@@ -615,10 +863,12 @@
     activeScreen=screen||null;
     syncGameplayAccessibility(Boolean(activeScreen));
     if(screen&&focus)requestAnimationFrame(()=>{
+      if(activeScreen!==screen)return;
       const target=focusTarget instanceof HTMLElement&&screen.contains(focusTarget)&&focusTarget.isConnected&&focusTarget.getClientRects().length>0?focusTarget:null;
       if(!target||!focusElement(target))focusInitial(screen);
     });
     else if(!screen&&previous)requestAnimationFrame(()=>{
+      if(activeScreen)return;
       const target=focusOrigins.get(previous);
       if(!(target instanceof HTMLElement)||!target.isConnected||target.getClientRects().length===0||target.closest("[inert]"))focusElement(canvas);
       else focusElement(target);
@@ -678,6 +928,7 @@
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width="100%";canvas.style.height="100%";
     screenCtx.setTransform(dpr,0,0,dpr,0,0);screenCtx.imageSmoothingEnabled=true;
     if(world&&world.theme!=="city")buildTerrainCache(world);
+    followPlayer(0);
   }
 
   function addProp(type,x,y,o={}){world.props.push({type,x,y,...o});}
@@ -687,6 +938,7 @@
   function addPatrol(type,points,o={}){const p=points[0];world.patrols.push({type,x:p.x,y:p.y,points,index:1,speed:o.speed||80,vision:o.vision||180,angle:0,visualAngle:0,turnAmount:0,facing:1,pose:"front",moving:false,motionRatio:0,motionPhase:0,wheelRotation:0,distanceTravelled:0,workPhase:0,working:Boolean(o.working),active:true,...o});}
 
   function generateLevel(index){
+    waypoint=null;art(LEVELS[index].id);
     currentDig=null;currentSample=null;digKind="dig";digHolding=false;digFinishDelay=0;
     const level=LEVELS[index];
     world={id:level.id,theme:level.theme,w:1800,h:1200,props:[],obstacles:[],hotspots:[],items:[],patrols:[],hazards:[],particles:[],radarPings:[],exit:null,runtime:{},rain:level.theme==="field"?1:0};
@@ -697,11 +949,12 @@
     if(level.id==="malse") generateMalse();
     buildTerrainCache(world);
     stopPlayerMotion();player.footstepCycle=-1;
-    camera.x=player.x-viewport.w/2;camera.y=player.y-viewport.h/2;nearest=null;scanCooldown=0;scanPulse=0;
+    camera.x=player.x-viewport.w/2;camera.y=player.y-viewport.h/2;nearest=null;scanCooldown=0;scanPulse=0;followPlayer(0);
     state.heat=0;state.combo=1;state.comboTimer=0;audio.setTheme(level.music);updateHUD(true);
   }
 
   function buildTerrainCache(nextWorld){
+    if(nextWorld&&!nextWorld.referenceScene&&bitmapReady(art(nextWorld.id))){terrainCache={key:nextWorld.id,canvas:null,scale:1,generated:terrainCache.generated};return;}
     const previousCount=terrainCache.generated||0;
     if(!nextWorld||nextWorld.theme==="city"){terrainCache={key:"",canvas:null,scale:1,generated:previousCount};return;}
     const scale=Math.max(1,Math.min(viewport.dpr||1,1.5));
@@ -724,8 +977,8 @@
   }
 
   function generateChlum(){
-    world.runtime={permit:true,collected:0,provenanceConfirmed:false}; player.x=360;player.y=1070;
-    addProp("farm",135,1080,{scale:.82,visualScale:2.5}); addProp("npc",280,990,{name:"Václav",avatar:"V",role:"farmer"});
+    world.runtime={permit:true,collected:0,provenanceConfirmed:false}; player.x=460;player.y=965;
+    addProp("farm",135,1080,{scale:.82,visualScale:2.5}); addProp("npc",285,937,{name:"Václav",avatar:"V",role:"farmer"});
     for(let i=0;i<12;i++)addProp("soilheap",rand(260,1600),rand(240,980),{scale:rand(.65,1.2)});
     for(let i=0;i<20;i++)addProp("stubble",rand(120,1720),rand(180,1100),{scale:rand(.7,1.15)});
     for(const [i,p] of [[500,840],[820,910],[1120,760],[1440,900],[620,480],[1040,420],[1500,500],[440,690],[1250,640]].entries())addItem("stone",p[0],p[1],{hidden:true,rarity:i===8?"good":i===6?"rare":"common",documented:false});
@@ -735,7 +988,7 @@
   }
 
   function generateLocenice(){
-    world.runtime={correct:0,real:0,identified:0};player.x=160;player.y=1040;
+    world.runtime={correct:0,real:0,identified:0};player.x=250;player.y=965;
     for(let i=0;i<58;i++){
       const x=rand(30,1770),y=rand(30,1170);
       if(Math.hypot(x-900,y-650)>170)addProp("realpine",x,y,{scale:rand(1.0,1.7),lean:rand(-.12,.12),rooted:i%3===0,variant:i%3});
@@ -769,7 +1022,7 @@
 }
 
   function generateBesednice(){
-    world.runtime={clues:0,hedgehog:false,bossStarted:false,bossHits:0,bossDefeated:false,chaseStarted:false};player.x=150;player.y=1030;
+    world.runtime={clues:0,hedgehog:false,bossStarted:false,bossHits:0,bossDefeated:false,chaseStarted:false};player.x=235;player.y=1000;
     for(let i=0;i<28;i++){
       const x=rand(20,1780),y=rand(20,1180);
       const clearStart=Math.hypot(x-150,y-1030)<240;
@@ -899,7 +1152,7 @@
   }
 
   function startNew(){
-    state=freshState();audio.setEnabled(state.sound,{resume:false});syncSoundButton();world=null;restoredWorld=false;storage.remove(SAVE_KEY);showBrief(0);audio.start();audio.sfx("click");
+    state=freshState();state.sound=prefs.sound;audio.setEnabled(state.sound,{resume:false});syncSoundButton();world=null;restoredWorld=false;storage.remove(SAVE_KEY);showBrief(0);audio.start();audio.sfx("click");
   }
   function continueGame(){
     if(!load()){startNew();return;}
@@ -913,7 +1166,7 @@
     showBrief(state.levelIndex);audio.start();
   }
   function showBrief(index){
-    state.levelIndex=index;mode="brief";setPlaying(false);const l=LEVELS[index];audio.setTheme(l.music);
+    state.levelIndex=index;mode="brief";app.style.setProperty("--place-art",'url("'+art(LEVELS[index].id).src+'")');setPlaying(false);const l=LEVELS[index];audio.setTheme(l.music);
     $("briefKicker").textContent=`LOKALITA ${index+1} / ${LEVELS.length}`;$("briefTitle").textContent=l.title;$("briefText").textContent=l.text;$("briefGoal").textContent=l.goal;const whyEl=$("briefWhy"); if(whyEl) whyEl.textContent=l.why||"Posil sbírku a pokračuj směrem do KD Slávie na akci Na zelené vlně.";
     showOnly(screens.brief);
   }
@@ -951,6 +1204,7 @@
     if(world.rival?.name==="franta"){world.rival.maxHits=1;world.rival.baseSpeed=142;world.rival.speed=Math.min(finiteNumber(world.rival.speed,142,0,500),190);world.rival.escapeTarget={x:1650,y:980};}
   }
   function enterLevel(){
+    waypoint=null;
     if(!restoredWorld)generateLevel(state.levelIndex);
     normalizeMalseWorld();
     if(world?.id==="malse"&&!world.runtime.arrivalIncidentSeen)startMalseArrivalIncident();
@@ -961,7 +1215,7 @@
         }
       : null;
     const interruptedFranta=world?.id==="malse"&&world.runtime?.fraudResolved&&!world.runtime?.bossDefeated&&!(world.rival?.active&&world.rival.name==="franta");
-    restoredWorld=false;mode="playing";showOnly(null);setPlaying(true);audio.start();
+    restoredWorld=false;mode="playing";followPlayer(0);showOnly(null);setPlaying(true);audio.start();
     if(interruptedKarel){
       world.runtime.pendingBoss=null;
       startRival("karel",interruptedKarel.x,interruptedKarel.y);
@@ -1048,6 +1302,8 @@
 
   function playerSpeed(){return 185*(1+state.perks.boots*.12);}
   function blocked(x,y){
+    if(world.id==="malse"&&x<347&&x<player.x)return true;
+    if(world.id==="besednice"&&y<120&&y<player.y)return true;
     if(x<24||y<24||x>world.w-24||y>world.h-24)return true;
     for(const o of world.obstacles){if(x+player.r>o.x-o.w/2&&x-player.r<o.x+o.w/2&&y+player.r>o.y-o.h/2&&y-player.r<o.y+o.h/2)return true;}
     return false;
@@ -1075,7 +1331,7 @@
     const inputLength=Math.hypot(input.x,input.y);
     const inputStrength=clamp(inputLength,0,1);
     const hasInput=inputStrength>.04;
-    const maxSpeed=playerSpeed()*(inputStrength>.78?1.18:1);
+    const maxSpeed=playerSpeed()*(inputStrength>.78?1.18:1)*(sprint?1.55:prefs.run?1.24:1);
     const nx=hasInput?input.x/inputLength:0,ny=hasInput?input.y/inputLength:0;
     const currentSpeed=Math.hypot(player.vx,player.vy);
     const speed=approach(currentSpeed,hasInput?maxSpeed*inputStrength:0,(hasInput?940:1180)*dt);
@@ -1094,12 +1350,12 @@
     if(!moved)return;
     player.step+=dt*(5.5+player.speedRatio*8.5);
     const footstepCycle=Math.floor(player.step/Math.PI);
-    if(footstepCycle!==player.footstepCycle){player.footstepCycle=footstepCycle;emitFootstep();audio.sfx("step");}
+    if(footstepCycle!==player.footstepCycle){player.footstepCycle=footstepCycle;emitFootstep();ambience.step(sprint);}
   }
 
   function lookAround(){
     if(scanCooldown>0){toast(`Radar bude připraven za ${scanCooldown.toFixed(1).replace(".",",")} s`,"",700);return;}
-    const radius=260+state.perks.scanner*55;
+    const radius=305+state.perks.scanner*55;
     // Radar should keep the search flowing: a short base cooldown prevents spam,
     // while the scanner perk still rewards investment without making early levels sluggish.
     scanPulse=.01;scanCooldown=Math.max(1.1,2-state.perks.scanner*.3);audio.sfx("scan");state.heat=clamp(state.heat+1.5,0,100);
@@ -1111,6 +1367,7 @@
   }
 
   function performAction(){
+    waypoint=null;
     if(mode!=="playing"||theftAlertShown)return;
     const franta=world?.id==="malse"&&world.rival?.active&&world.rival.name==="franta"?world.rival:null;
     if(franta&&dist(player,franta)<=140){nearest={kind:"rival",ref:franta,x:franta.x,y:franta.y};hitRival();return;}
@@ -1280,7 +1537,9 @@
     if(item.type==="stone"){
       item.active=false;const documented=world.id==="chlum"?Boolean(world.runtime.provenanceConfirmed):item.documented===true;const stone=makeStone(LEVELS[state.levelIndex].name,item.rarity||"common",documented);addStone(stone,item.x,item.y);if(world.id==="chlum")world.runtime.collected++;save();return;
     }
-    if(item.type==="sample"){currentSample=item;mode="identify";setPlaying(false);$("sampleTitle").textContent=item.sample.title;$("sampleDescription").textContent=`${item.sample.text} Posuď povrch, tvar a pravidelnost vzorku.`;$("sampleGem").style.color=item.sample.real?"#70d999":"#33f48b";showOnly(screens.identify);return;}
+    if(item.type==="sample"){currentSample=item;
+      $("sampleGem").setAttribute("aria-pressed","false");$("sampleGem").style.backgroundPosition=specimenCSS(sampleIndex(item.sample));
+      mode="identify";setPlaying(false);$("sampleTitle").textContent=item.sample.title;$("sampleDescription").textContent=`${item.sample.text} Posuď povrch, tvar a pravidelnost vzorku.`;$("sampleGem").style.color=item.sample.real?"#70d999":"#33f48b";showOnly(screens.identify);return;}
     if(item.type==="clue"){
       item.active=false;world.runtime.clues++;audio.sfx("paper");boostCombo();
       const clueText=["První stopa: vede k hlavnímu profilu.","Druhá stopa: ježková vrstva je blízko.","Třetí stopa: máš přesné místo profilu."][world.runtime.clues-1]||`Stopa: ${item.label}`;
@@ -1409,7 +1668,7 @@
       save();
     }
     const list=$("perkList");list.innerHTML="";
-    candidates.forEach(p=>{const b=document.createElement("button");b.type="button";b.className="perk-option";b.innerHTML=`<b>${p.icon}</b><span><strong>${p.name}</strong><small>${p.text}</small></span>`;b.addEventListener("click",()=>{audio.sfx("click");state.perks[p.id]++;state.levelIndex++;state.pendingPerks=[];state.pendingTransition=null;world=null;restoredWorld=false;save();showBrief(state.levelIndex);});list.append(b);});
+    candidates.forEach(p=>{const b=document.createElement("button");b.type="button";b.className="perk-option";b.dataset.perk=p.id;b.innerHTML=`<b>${p.icon}</b><span><strong>${p.name}</strong><small>${p.text}</small></span>`;b.addEventListener("click",()=>{audio.sfx("click");state.perks[p.id]++;state.levelIndex++;state.pendingPerks=[];state.pendingTransition=null;world=null;restoredWorld=false;save();showBrief(state.levelIndex);});list.append(b);});
     showOnly(screens.perk);
   }
 
@@ -1447,7 +1706,7 @@
       const b=document.createElement("button");b.type="button";b.className="stone-card expertise-stone";
       const selected=()=>expertiseSelection.has(s.id);
       const refreshCard=()=>{b.classList.toggle("selected",selected());const status=b.querySelector(".expertise-status");if(status)status.textContent=selected()?"VYBRÁN K CERTIFIKACI":"NEVYBRÁN";};
-      b.innerHTML=`<span>◆</span><div><strong>${escapeHtml(s.name)}</strong><small>${stoneMeta(s,{includeCertificate:true})} · <b class="expertise-status"></b></small></div>`;
+      b.innerHTML=`${specimenHTML(s)}<div><strong>${escapeHtml(s.name)}</strong><small>${stoneMeta(s,{includeCertificate:true})} · <b class="expertise-status"></b></small></div>`;
       refreshCard();
       b.addEventListener("click",()=>{
         if(selected())expertiseSelection.delete(s.id);
@@ -1477,7 +1736,7 @@
     $("juryTitle").textContent=target===3?"Vyber tři certifikované kameny do vitríny":target===2?"Vyber dva certifikované kameny do vitríny":target===1?"Vyber certifikovaný kámen do vitríny":"Prázdná vitrína";
     [...eligible].sort((a,b)=>b.quality-a.quality||Number(b.documented)-Number(a.documented)||b.value-a.value).forEach(s=>{
       const b=document.createElement("button");b.type="button";b.className="stone-card";
-      b.innerHTML=`<span>◆</span><div><strong>${escapeHtml(s.name)}</strong><small>${stoneMeta(s,{includeCertificate:true})}</small></div>`;
+      b.innerHTML=`${specimenHTML(s)}<div><strong>${escapeHtml(s.name)}</strong><small>${stoneMeta(s,{includeCertificate:true})}</small></div>`;
       b.addEventListener("click",()=>{if(jurySelection.has(s.id)){jurySelection.delete(s.id);b.classList.remove("selected");}else if(jurySelection.size<target){jurySelection.add(s.id);b.classList.add("selected");}$("juryCount").textContent=`${jurySelection.size} / ${target}`;$("juryButton").disabled=target>0&&jurySelection.size!==target;});list.append(b);
     });
     $("juryDescription").textContent=target?`Vyber ${target===1?"jeden kámen":target===2?"dva kameny":"tři kameny"} z certifikovaných kusů. Porota hodnotí stav, doložený původ a pestrost lokalit; samotná hmotnost body nepřidává.`:"V tomto save není žádný certifikovaný kámen. Výpravu lze dokončit mimo soutěž, ale vitrína zůstane prázdná.";
@@ -1506,13 +1765,13 @@
     let title="Výprava dokončena",text="Došel jsi až do Slávie a výpravu dokončil. Porota ocenila doložený původ a férový průběh, ale vitrína tentokrát na hlavní ocenění nestačila.";
     if(jury>=JURY_MAIN_PRIZE_SCORE){title="Hlavní cena poroty";text="Porota ocenila kvalitu sbírky, její pestrost i způsob, jakým ses k nejlepším kusům během výpravy dostal.";}
     else if(jury>=JURY_RECOGNITION_SCORE){title="Výstavní uznání";text="Sbírka zaujala stavem, doloženým původem a pestrostí lokalit. Hmotnost sama o sobě o výsledku nerozhodla.";}
-    state.score=jury;addRecord(jury,title);storage.remove(SAVE_KEY);audio.sfx("win");
+    state.score=jury;addRecord(jury,title);storage.set("lovecLastExhibit",JSON.stringify(state.stones));storage.remove(SAVE_KEY);audio.sfx("win");
     $("resultTitle").textContent=title;$("resultScore").textContent=jury.toLocaleString("cs-CZ");$("resultText").textContent=text;
     $("resultStats").innerHTML=`<div><span>STAV</span><strong>${Math.round(quality)}</strong></div><div><span>PŮVOD</span><strong>${Math.round(provenance)}</strong></div><div><span>PESTROST</span><strong>${Math.round(diversity)}</strong></div><div><span>FÉROVOST</span><strong>${Math.round(stewardship+finale)}</strong></div>`;mode="result";showOnly(screens.result);
   }
 
   function caught(reason){
-    if(player.invuln>0)return;dangerActive=false;dangerExposure=0;dangerWarned=false;player.invuln=2;shake=12;flash=.22;flashColor="255,90,80";state.caught++;state.heat=20;breakCombo();audio.sfx("catch");
+    if(player.invuln>0)return;waypoint=null;dangerActive=false;dangerExposure=0;dangerWarned=false;player.invuln=2;shake=12;flash=.22;flashColor="255,90,80";state.caught++;state.heat=20;breakCombo();audio.sfx("catch");
     let lost=null;const vulnerable=state.stones.filter(stone=>!stone.certified&&stone.rarity!=="hedgehog");if(vulnerable.length){const sorted=[...vulnerable].sort((a,b)=>a.value-b.value);lost=state.perks.case>0&&sorted.length>1?sorted[0]:pick(sorted.slice(0,Math.min(2,sorted.length)));state.stones=state.stones.filter(s=>s.id!==lost.id);}
     player.x=world.id==="malse"?720:world.id==="chlum"?360:world.id==="nesmen"?360:170;player.y=world.id==="malse"?1060:world.id==="chlum"?1070:world.id==="nesmen"?1050:1030;stopPlayerMotion();toast(`${reason}${lost?` · ztracen ${lost.name}`:""}`,"bad",1800);updateHUD(true);save();
   }
@@ -1583,13 +1842,13 @@
     if(theftAlertShown&&performance.now()>=theftAlertUntil)hideTheftAlert();dangerBeatTimer=Math.max(0,dangerBeatTimer-dt);state.comboTimer=Math.max(0,state.comboTimer-dt);if(state.comboTimer<=0&&state.combo>1){state.combo--;state.comboTimer=5;}
     if(theftAlertShown){
       input.x=input.y=0;stopPlayerMotion();updateParticles(dt);
-      camera.x=lerp(camera.x,clamp(player.x-viewport.w/2,0,Math.max(0,world.w-viewport.w)),1-Math.exp(-5*dt));camera.y=lerp(camera.y,clamp(player.y-viewport.h/2,0,Math.max(0,world.h-viewport.h)),1-Math.exp(-5*dt));
+      followPlayer(dt);
       updateHUD();return;
     }
-    if(updateMalseArrivalIncident(elapsed)){updateParticles(dt);camera.x=lerp(camera.x,clamp(player.x-viewport.w/2,0,Math.max(0,world.w-viewport.w)),1-Math.exp(-5*dt));camera.y=lerp(camera.y,clamp(player.y-viewport.h/2,0,Math.max(0,world.h-viewport.h)),1-Math.exp(-5*dt));updateHUD();return;}
-    updatePlayerMovement(dt);
+    if(updateMalseArrivalIncident(elapsed)){updateParticles(dt);followPlayer(dt);updateHUD();return;}
+    if(waypoint){travel(dt);if(mode!=="playing")return;}else updatePlayerMovement(dt);
     updateHotspots(dt);updateProps(dt);updatePatrols(dt);updateRival(dt);resolveDanger(dt);if((dangerActive||state.heat>=68)&&dangerBeatTimer<=0){audio.sfx("heartbeat");dangerBeatTimer=state.heat>=88?.42:.68;}for(const ping of world.radarPings)ping.life-=dt;world.radarPings=world.radarPings.filter(ping=>ping.life>0);updateParticles(dt);findNearest();
-    camera.x=lerp(camera.x,clamp(player.x-viewport.w/2,0,Math.max(0,world.w-viewport.w)),1-Math.exp(-5*dt));camera.y=lerp(camera.y,clamp(player.y-viewport.h/2,0,Math.max(0,world.h-viewport.h)),1-Math.exp(-5*dt));
+    followPlayer(dt);
     if(scanPulse>0){scanPulse+=dt*1.4;if(scanPulse>1)scanPulse=0;}
     if(state.heat>=100)caught("Hlídka tě zastavila");updateHUD();
   }
@@ -1767,7 +2026,125 @@
     for(let i=0;i<2;i++)world.particles.push({x:backX+rand(-6,6),y:backY+rand(-3,3),vx:rand(-13,13),vy:rand(-23,-8),life:rand(.2,.34),color:colors[world.theme]||colors.field,r:rand(1.6,3.2)});
   }
 
+  // Focus and interaction rings are on the ground plane. The sprites are depth-sorted
+  // with the objects so the hunter can pass in front of vehicles.
+  function fieldRing(x,y,r,color,dashed=false){
+    ctx.save();ctx.translate(x,y);
+    ctx.strokeStyle=color;ctx.lineWidth=2;
+    ctx.shadowColor="#000b";ctx.shadowBlur=4;
+    if(dashed)ctx.setLineDash([6,5]);
+    ctx.beginPath();ctx.ellipse(0,0,r,r*.49,0,0,Math.PI*2);ctx.stroke();ctx.restore();
+  }
+  function fieldLabel(text,x,y,color="#f7f6eb"){
+    ctx.save();ctx.translate(x,y);
+    const sc=clamp(1.05/zoom,.85,1.3);
+    ctx.scale(sc,sc);ctx.font="800 13px Manrope, sans-serif";
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    const w=ctx.measureText(text).width+26;
+    ctx.fillStyle="#0c140ff2";ctx.strokeStyle=color+"99";ctx.lineWidth=1;
+    roundRect(ctx,-w/2,-15,w,29,8);ctx.fill();ctx.stroke();
+    ctx.fillStyle=color;ctx.fillText(text,0,-1);
+    ctx.beginPath();ctx.moveTo(-5,17);ctx.lineTo(0,22);ctx.lineTo(5,17);ctx.fill();
+    ctx.restore();
+  }
+  function gleam(x,y,r,col){
+    const glow=ctx.createRadialGradient(x,y,0,x,y,r);
+    glow.addColorStop(0,col);glow.addColorStop(1,"rgba(212,249,121,0)");
+    ctx.fillStyle=glow;ctx.fillRect(x-r,y-r,2*r,2*r);
+  }
+  function fieldObject(kind,o){
+    const {x,y}=o;
+    const t=reducedMotion?0:renderNow()/1000;
+    const pulse=Math.sin(t*3+x);
+    switch(kind){
+      case "prop":
+        if(o.type==="npc"){
+          window.Actors.draw(ctx,o.role==="farmer"?"farmer":"ranger",x,y,80,Math.PI/2);
+          if(!o.used)fieldLabel(o.name,x,y-103,"#ffdf9a");
+        }else if(o.type==="excavator"){
+          window.Actors.draw(ctx,"excavator",x,y,88*(o.scale||1),o.x<800?Math.PI:0,o.workPhase||0,o.working);
+        }
+        break;
+      case "player":
+        if(world.theme==="night"){
+          ctx.save();ctx.globalCompositeOperation="screen";
+          gleam(x+42*Math.cos(o.angle),y+42*Math.sin(o.angle),157,"#fff4c463");
+          ctx.restore();
+        }
+        fieldRing(x,y,26+1.6*pulse,"#d4ff73");
+        window.Actors.draw(ctx,"player",x,y,86,o.angle,o.step,o.moving);
+        break;
+      case "patrol":{
+        const vehicle=o.type==="tractor"||o.type==="car";
+        const warned=vehicle&&dist(player,o)<195;
+        if(!vehicle && world.theme!=="night" && o.vision && !(o.requires==="permit"&&world.runtime.permit) && !(o.type==="ranger"&&!world.runtime.open)){
+          drawVisionCone(o,o.vision,o.halfAngle||.57,o.seesPlayer,false);
+        }
+        if(warned)fieldRing(x,y,o.type==="tractor"?84:60,"#ff9b60",true);
+        const h=vehicle?(o.type==="tractor"?125:106):76;
+        window.Actors.draw(ctx,o.type,x,y+(vehicle?32:0),h,vehicle?o.visualAngle:o.angle,vehicle?o.wheelRotation:o.motionPhase,o.moving);
+        if(warned)fieldLabel("Pozor!",x,y-h-5,"#ffba80");
+        break;
+      }
+      case "rival":{
+        const ready=o.name==="franta"||o.stunTimer>0;
+        const color=ready?"#d6ff8c":"#ff9f74";
+        fieldRing(x,y,31,color);
+        window.Actors.draw(ctx,"rival",x,y,83,o.angle,o.motionPhase,o.moving);
+        fieldLabel(ready?"Chyť ho!":o.name==="karel"?"Karel":"Franta",x,y-110,color);
+        break;
+      }
+      case "item":
+        if(o.type==="hole"){drawItem(o);fieldLabel("Zahrabat",x,y-55);break}
+        if(o.type==="stone"||o.type==="sample"){
+          const v=o.type==="sample"?sampleIndex(o.sample):[0,2,1,4][o.visualVariant%4]||0;
+          gleam(x,y-6,43+pulse*5,"#caff59a3");
+          fieldRing(x,y+3,23+pulse*2,"#e7ffab",true);
+          if(bitmapReady(specimenSheet)){
+            const a=specimenSheet.naturalWidth/3;
+            ctx.drawImage(specimenSheet,a*(v%3),a*Math.floor(v/3),a,a,x-15,y-21,30,30);
+          }
+          ctx.save();ctx.translate(x+6,y-19);ctx.scale(1+pulse*.26,1+pulse*.26);
+          ctx.fillStyle="#fffdd5";ctx.beginPath();
+          ctx.moveTo(-8,0);ctx.lineTo(-1,-1);ctx.lineTo(0,-11);ctx.lineTo(1,-1);ctx.lineTo(8,0);ctx.lineTo(1,1);ctx.lineTo(0,11);ctx.lineTo(-1,1);ctx.fill();ctx.restore();
+        }else{
+          fieldRing(x,y,29,"#ffda84");
+          fieldLabel(o.type==="clue"?"Stopa":o.special==="certificate"?"Certifikáty":"Indicie",x,y-38,"#ffdf98");
+        }
+        break;
+      case "hotspot":
+        drawHotspot(o);
+        fieldLabel(o.special==="hedgehog"?"Ježkový profil":"Profil",x,y-56,"#f8e29e");break;
+    }
+  }
+  function fieldExit(o){
+    if(!goalComplete()&&world.id!=="malse")return;
+    fieldRing(o.x,o.y,45,"#dbff86",true);
+    fieldLabel(o.label,o.x,o.y-55,"#e5ff86");
+  }
+  function drawExpedition(){
+    const scene=art(world.id);
+    if(!bitmapReady(scene)||!window.Actors||!actorsReady)return false;
+    ctx.save();
+    const kick=shake&&!reducedMotion?shake:0;
+    ctx.scale(zoom,zoom);
+    ctx.translate(-camera.x+kick*(Math.random()-.5),-camera.y+kick*(Math.random()-.5));
+    ctx.drawImage(scene,-4,-4,world.w+8,world.h+8);
+    if(waypoint){
+      const {x,y}=waypoint.target;
+      ctx.save();ctx.strokeStyle="#f5ffcd95";ctx.lineWidth=1.6;
+      ctx.setLineDash([3,8]);ctx.beginPath();ctx.moveTo(player.x,player.y);ctx.lineTo(x,y);ctx.stroke();ctx.restore();
+      fieldRing(x,y,19,"#e2ff9e");
+    }
+    drawWorldObjects();
+    drawEffects();ctx.restore();drawScreenVignette();
+    if(prefs.fx)drawAtmosphereOverlay();
+    return true;
+  }
+
   function render(){
+    if(document.hidden||activeScreen===screens.title)return;
+    if(world&&!world.referenceScene&&mode==="playing")updateGuide();
     ctx.setTransform(viewport.dpr,0,0,viewport.dpr,0,0);ctx.clearRect(0,0,viewport.w,viewport.h);
     if(!world){drawMenuBackdrop();return;}
     if(world.referenceScene){
@@ -1778,6 +2155,7 @@
       if(terrainCache.canvas){ctx.drawImage(terrainCache.canvas,0,0,terrainCache.canvas.width,terrainCache.canvas.height,0,0,world.w,world.h);}else{drawGround();drawGroundDetails();}
       drawWorldObjects();ctx.restore();return;
     }
+    if(drawExpedition())return;
     ctx.save();const sx=shake&&!reducedMotion?(Math.random()-.5)*shake:0,sy=shake&&!reducedMotion?(Math.random()-.5)*shake:0;ctx.translate(sx-camera.x,sy-camera.y);if(terrainCache.canvas){ctx.drawImage(terrainCache.canvas,0,0,terrainCache.canvas.width,terrainCache.canvas.height,0,0,world.w,world.h);}else{drawGround();drawGroundDetails();}drawWorldObjects();drawEffects();ctx.restore();drawScreenVignette();drawAtmosphereOverlay();drawObjectiveArrow();
   }
 
@@ -2154,7 +2532,7 @@
     const [rx,ry]=drawableExtent(kind,o);
     // Extra guard covers camera easing, screen shake and anti-aliased edges without visible pop-in.
     const guard=36;
-    return o.x+rx+guard>=camera.x&&o.x-rx-guard<=camera.x+viewport.w&&o.y+ry+guard>=camera.y&&o.y-ry-guard<=camera.y+viewport.h;
+    return o.x+rx+guard>=camera.x&&o.x-rx-guard<=camera.x+viewport.w/zoom&&o.y+ry+guard>=camera.y&&o.y-ry-guard<=camera.y+viewport.h/zoom;
   }
   function queueDrawable(kind,o){
     renderStats.candidates++;
@@ -2164,6 +2542,7 @@
     slot.y=o.y;slot.kind=kind;slot.o=o;renderQueue.push(slot);renderStats.rendered++;
   }
   function drawQueuedObject(drawable){
+    if(!world.referenceScene&&actorsReady&&bitmapReady(art(world.id))){fieldObject(drawable.kind,drawable.o);return;}
     if(drawable.kind==="prop")drawProp(drawable.o);
     else if(drawable.kind==="item")drawItem(drawable.o);
     else if(drawable.kind==="hotspot")drawHotspot(drawable.o);
@@ -2187,7 +2566,7 @@
     for(const drawable of renderQueue)drawQueuedObject(drawable);
     if(world.exit){
       renderStats.candidates++;
-      if(drawableVisible("exit",world.exit)){renderStats.rendered++;drawExit(world.exit);}
+      if(drawableVisible("exit",world.exit)){renderStats.rendered++;if(!world.referenceScene&&actorsReady&&bitmapReady(art(world.id)))fieldExit(world.exit);else drawExit(world.exit);}
       else renderStats.culled++;
     }
   }
@@ -2965,7 +3344,7 @@
   function drawExit(e){ctx.save();ctx.translate(e.x,e.y);const pulse=1+Math.sin(renderNow()*.004)*.08;ctx.scale(pulse,pulse);ctx.fillStyle=goalComplete()?"rgba(99,228,155,.19)":"rgba(255,255,255,.05)";ctx.beginPath();ctx.arc(0,0,e.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle=goalComplete()?"#63e49b":"rgba(255,255,255,.25)";ctx.lineWidth=4;ctx.stroke();ctx.fillStyle="#fff";ctx.font="bold 12px sans-serif";ctx.textAlign="center";ctx.fillText(e.label,0,4);ctx.restore();}
   function drawEffects(){
     if(scanPulse>0){
-      const radius=260+state.perks.scanner*55,fade=clamp(1-scanPulse,0,1),ang=player.angle-Math.PI+scanPulse*Math.PI*2;
+      const radius=305+state.perks.scanner*55,fade=clamp(1-scanPulse,0,1),ang=player.angle-Math.PI+scanPulse*Math.PI*2;
       ctx.save();ctx.translate(player.x,player.y);
 
       // Full circular range rings establish the detector as a radar; the gameplay radius is unchanged.
@@ -2988,7 +3367,7 @@
     }
     // A short, localized ping makes the reveal readable without exposing hidden targets early.
     for(const ping of world.radarPings||[]){const progress=1-ping.life/ping.maxLife,alpha=clamp(ping.life/ping.maxLife,0,1),radius=8+progress*34;ctx.save();ctx.translate(ping.x,ping.y);ctx.strokeStyle=ping.kind==="profile"?`rgba(242,203,114,${alpha*.78})`:`rgba(168,239,176,${alpha*.82})`;ctx.lineWidth=ping.kind==="profile"?2.4:1.8;ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.stroke();ctx.fillStyle=ping.kind==="profile"?`rgba(242,203,114,${alpha*.2})`:`rgba(129,225,151,${alpha*.24})`;ctx.beginPath();ctx.arc(0,0,4+progress*2,0,Math.PI*2);ctx.fill();ctx.restore();}
-    for(const h of world.hazards){ctx.fillStyle="#7b5635";ctx.beginPath();ctx.arc(h.x,h.y,h.r,0,Math.PI*2);ctx.fill();}for(const p of world.particles){ctx.globalAlpha=clamp(p.life*1.4,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}if(world.theme==="night"){ctx.save();const g=ctx.createRadialGradient(player.x,player.y,72,player.x,player.y,430);g.addColorStop(0,"rgba(2,7,6,0)");g.addColorStop(.58,"rgba(2,7,6,.18)");g.addColorStop(1,"rgba(2,7,6,.68)");ctx.fillStyle=g;ctx.fillRect(camera.x,camera.y,viewport.w,viewport.h);ctx.restore();
+    for(const h of world.hazards){ctx.fillStyle="#7b5635";ctx.beginPath();ctx.arc(h.x,h.y,h.r,0,Math.PI*2);ctx.fill();}for(const p of world.particles){ctx.globalAlpha=clamp(p.life*1.4,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}if(world.theme==="night"){ctx.save();const g=ctx.createRadialGradient(player.x,player.y,72,player.x,player.y,430);g.addColorStop(0,"rgba(2,7,6,0)");g.addColorStop(.58,"rgba(2,7,6,.18)");g.addColorStop(1,"rgba(2,7,6,.28)");ctx.fillStyle=g;ctx.fillRect(0,0,world.w,world.h);ctx.restore();
       for(const p of world.patrols)if(p.active&&p.vision)drawVisionCone(p,p.vision,p.halfAngle||.57,p.seesPlayer,false);
       if(world.rival?.active&&world.rival.flashlight&&world.rival.stunTimer<=0)drawVisionCone(world.rival,world.rival.vision,world.rival.halfAngle,world.rival.seesPlayer,true);
     }}
@@ -3002,7 +3381,7 @@
     g.addColorStop(1,"rgba(0,0,0,.26)");
     ctx.fillStyle=g;
     ctx.fillRect(0,0,viewport.w,viewport.h);
-    if(world?.theme==="field"){
+    if(prefs.fx&&world?.theme==="field"){
       ctx.strokeStyle="rgba(190,225,229,.15)";
       ctx.lineWidth=1;
       const t=reducedMotion?0:renderNow()*.18;
@@ -3143,8 +3522,8 @@
     const zone=$("moveZone"),stick=$("stick"),action=$("actionButton");let pid=null,actionPid=null;const keys=new Set();
     const syncKeyboard=()=>{input.x=(keys.has("KeyD")||keys.has("ArrowRight")?1:0)-(keys.has("KeyA")||keys.has("ArrowLeft")?1:0);input.y=(keys.has("KeyS")||keys.has("ArrowDown")?1:0)-(keys.has("KeyW")||keys.has("ArrowUp")?1:0);};
     const cancelFillHold=()=>{if(mode==="dig"&&digKind==="fill"){digHolding=false;digMarker=.06;}};
-    resetControls=()=>{releasePointer(zone,pid);releasePointer(action,actionPid);pid=null;actionPid=null;keys.clear();input.x=input.y=0;input.pressed=false;stopPlayerMotion();stick.style.transform="translate(-50%,-50%)";action.classList.remove("active");cancelFillHold();resetDigPointer();};
-    const move=e=>{const r=zone.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.33,len=Math.hypot(dx,dy)||1,s=Math.min(1,max/len),x=dx*s,y=dy*s;input.x=x/max;input.y=y/max;stick.style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;};
+    resetControls=()=>{releasePointer(zone,pid);waypoint=null;sprint=false;releasePointer(action,actionPid);pid=null;actionPid=null;keys.clear();input.x=input.y=0;input.pressed=false;stopPlayerMotion();stick.style.transform="translate(-50%,-50%)";action.classList.remove("active");cancelFillHold();resetDigPointer();};
+    const move=e=>{waypoint=null;const r=zone.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.33,len=Math.hypot(dx,dy)||1,s=Math.min(1,max/len),x=dx*s,y=dy*s;input.x=x/max;input.y=y/max;stick.style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;};
     zone.addEventListener("pointerdown",e=>{if(pid!==null)return;e.preventDefault();pid=e.pointerId;capturePointer(zone,pid);move(e);});
     zone.addEventListener("pointermove",e=>{if(e.pointerId===pid)move(e);});
     const endMove=e=>{if(e.pointerId!==pid)return;releasePointer(zone,pid);pid=null;input.x=input.y=0;stick.style.transform="translate(-50%,-50%)";};
@@ -3155,6 +3534,7 @@
     addEventListener("keydown",e=>{
       if(e.key==="Tab"&&modalScreens.has(activeScreen)){trapModalFocus(e);return;}
       if(e.code==="Escape"&&!e.repeat){
+        if([screens.settings,screens.journal,screens.route,screens.restart].includes(activeScreen)){dismissFieldScreen();return}
         if(activeScreen===screens.pause)resume();
         else if(activeScreen===screens.how)closeAuxiliary(screens.how);
         else if(activeScreen===screens.records)closeAuxiliary(screens.records);
@@ -3163,17 +3543,22 @@
         return;
       }
       if(mode!=="playing"&&mode!=="dig")return;
+      if(mode==="playing"){
+        if(e.code==="KeyR"&&!e.repeat&&!theftAlertShown&&!world.runtime.arrivalIncidentActive){lookAround();return}
+        if(e.code==="KeyB"&&!e.repeat){openJournal();return}
+        if(e.key==="Shift")sprint=true;
+      }
       if(e.target instanceof HTMLButtonElement&&e.target.offsetParent!==null&&!["digButton","actionButton"].includes(e.target.id)&&!["KeyA","KeyD","KeyW","KeyS","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.code))return;
       if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code))e.preventDefault();
       if(e.code==="Space"&&!e.repeat){if(mode==="dig")digPress();else performAction();}
-      if(mode==="playing"&&["KeyA","KeyD","KeyW","KeyS","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.code)){keys.add(e.code);syncKeyboard();}
+      if(mode==="playing"&&["KeyA","KeyD","KeyW","KeyS","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.code)){waypoint=null;keys.add(e.code);syncKeyboard();}
     });
-    addEventListener("keyup",e=>{if(e.code==="Space"&&mode==="dig"&&digKind==="fill"){e.preventDefault();digRelease();}keys.delete(e.code);syncKeyboard();});
+    addEventListener("keyup",e=>{if(e.key==="Shift")sprint=false;if(e.code==="Space"&&mode==="dig"&&digKind==="fill"){e.preventDefault();digRelease();}keys.delete(e.code);syncKeyboard();});
     addEventListener("blur",resetControls);
     addEventListener("pagehide",resetControls);
   }
 
-  function pause(){if(mode!=="playing"&&mode!=="dig")return;pausedMode=mode;if(mode==="dig"&&digKind==="fill"){digHolding=false;digMarker=.06;}mode="pause";audio.pauseAll();setPlaying(false);showOnly(screens.pause);}
+  function pause(event){if(mode!=="playing"&&mode!=="dig")return;const trigger=event?.currentTarget||document.activeElement;pausedMode=mode;if(mode==="dig"&&digKind==="fill"){digHolding=false;digMarker=.06;}mode="pause";audio.pauseAll();setPlaying(false);showOnly(screens.pause);if(trigger instanceof HTMLElement&&trigger!==document.body)focusOrigins.set(screens.pause,trigger);}
   function resume(){
     if(mode!=="pause")return;
     const returning=pausedMode;
@@ -3191,7 +3576,7 @@
 
   function bindUI(){
     $("digPauseButton").addEventListener("click",pause);
-    $("playButton").addEventListener("click",startNew);$("continueButton").addEventListener("click",continueGame);$("briefButton").addEventListener("click",enterLevel);$("expertiseButton").addEventListener("click",finishExpertise);
+    $("playButton").addEventListener("click",()=>storedJourney()?openAuxiliary(screens.restart):startNew());$("continueButton").addEventListener("click",continueGame);$("briefButton").addEventListener("click",enterLevel);$("expertiseButton").addEventListener("click",finishExpertise);
     const digButton=$("digButton");let digPointer=null;
     resetDigPointer=()=>{const active=digPointer;digPointer=null;releasePointer(digButton,active);digButton.classList.remove("pressed");};
     digButton.addEventListener("pointerdown",event=>{if(digPointer!==null)return;event.preventDefault();digPointer=event.pointerId;capturePointer(digButton,digPointer);digButton.classList.add("pressed");digPress();});
@@ -3199,15 +3584,15 @@
     digButton.addEventListener("pointerup",releaseDigButton);digButton.addEventListener("pointercancel",releaseDigButton);digButton.addEventListener("lostpointercapture",event=>{if(event.pointerId===digPointer){digPointer=null;digButton.classList.remove("pressed");if(digKind==="fill"){digHolding=false;digMarker=.06;}}});
     digButton.addEventListener("click",event=>{if(event.detail===0&&digKind==="dig")digAttempt();});$("realButton").addEventListener("click",()=>resolveSample(true));$("glassButton").addEventListener("click",()=>resolveSample(false));$("dialogButton").addEventListener("click",closeDialog);
     $("fraudButton").addEventListener("click",()=>resolveFraudReview(true));$("fraudWrongButton").addEventListener("click",()=>resolveFraudReview(false));
-    $("juryButton").addEventListener("click",submitJury);$("againButton").addEventListener("click",()=>{state=freshState();world=null;mode="menu";audio.setTheme("menu");audio.resumeAll();showOnly(screens.title);refreshContinue();});
+    $("juryButton").addEventListener("click",submitJury);$("againButton").addEventListener("click",()=>{state=freshState();state.sound=prefs.sound;world=null;mode="menu";audio.setTheme("menu");audio.resumeAll();showOnly(screens.title);refreshContinue();});
     $("pauseButton").addEventListener("click",pause);$("resumeButton").addEventListener("click",resume);$("menuButton").addEventListener("click",toMenu);
-    $("soundButton").addEventListener("click",()=>{state.sound=audio.toggle();syncSoundButton();save();});
+    $("soundButton").addEventListener("click",()=>{state.sound=audio.toggle();syncSoundButton();storage.set(preferenceKey,JSON.stringify(prefs));save();focusElement(canvas);});
     $("howButton").addEventListener("click",()=>openAuxiliary(screens.how));$("closeHowButton").addEventListener("click",()=>closeAuxiliary(screens.how));
     $("recordsButton").addEventListener("click",showRecords);$("resultRecordsButton").addEventListener("click",showRecords);$("closeRecordsButton").addEventListener("click",()=>closeAuxiliary(screens.records));
   }
 
   function boot(){
-    resize();setupControls();bindUI();migrateLegacySave();refreshContinue();syncSoundButton();showOnly(screens.title,{capture:false,focus:false});
+    resize();setupControls();bindUI();migrateLegacySave();bindFieldUI();refreshContinue();syncSoundButton();showOnly(screens.title,{capture:false,focus:false});
     const params=new URLSearchParams(location.search);
     if(params.has("new"))startNew();
     else if(params.has("help"))openAuxiliary(screens.how);
@@ -3298,7 +3683,8 @@
           if(options.resetMotion){p.motionPhase=0;p.workPhase=0;p.wheelRotation=0;p.distanceTravelled=0;p.motionRatio=0;p.moving=false;p.turnAmount=0;}
           return {type:p.type,x:p.x,y:p.y,speed:p.speed,index:p.index,working:p.working,angle:p.angle,visualAngle:p.visualAngle,wheelRotation:p.wheelRotation,distanceTravelled:p.distanceTravelled,collisionEnabled:!p.debugNoCollision};
         },
-        snapCameraToPlayer(){camera.x=clamp(player.x-viewport.w/2,0,Math.max(0,world.w-viewport.w));camera.y=clamp(player.y-viewport.h/2,0,Math.max(0,world.h-viewport.h));return {x:camera.x,y:camera.y};},
+        snapCameraToPlayer(){followPlayer(0);return {x:camera.x,y:camera.y};},
+        projectPoint(x,y){return {x:(x-camera.x)*zoom,y:(y-camera.y)*zoom};},
         patrolSnapshot(){return world?world.patrols.filter(p=>p.active).map(p=>({type:p.type,x:p.x,y:p.y,angle:p.angle,visualAngle:p.visualAngle,turnAmount:p.turnAmount,facing:p.facing,pose:p.pose,moving:p.moving,motionRatio:p.motionRatio,wheelRotation:p.wheelRotation,distanceTravelled:p.distanceTravelled,working:p.working})):[];},
         snapshot(){return {version:APP_VERSION,mode,level:world?.id,heat:state.heat,dangerActive,theftAlertShown,input:{x:input.x,y:input.y,pressed:input.pressed},player:{x:player.x,y:player.y,angle:player.angle,facing:player.facing,pose:player.pose,vx:player.vx,vy:player.vy,speedRatio:player.speedRatio},terrainCache:{key:terrainCache.key,generated:terrainCache.generated,cached:Boolean(terrainCache.canvas),scale:terrainCache.scale},renderStats:{candidates:renderStats.candidates,rendered:renderStats.rendered,culled:renderStats.culled},world:world?{hotspots:world.hotspots.filter(h=>h.active).length,stones:world.items.filter(i=>i.active&&i.type==="stone").length,surfaceHidden:world.items.filter(i=>i.active&&i.hidden&&(i.type==="stone"||i.type==="sample")).length,surfaceVisible:world.items.filter(i=>i.active&&!i.hidden&&(i.type==="stone"||i.type==="sample")).length}:null,state:{levelIndex:state.levelIndex,stones:state.stones.length,certified:state.stones.filter(stone=>stone.certified).length,documented:state.stones.filter(stone=>stone.documented).length,score:state.score,pendingTransition:state.pendingTransition,expertiseCompleted:state.expertiseCompleted,caught:state.caught},boss:world?.rival?{name:world.rival.name,active:world.rival.active,hits:world.rival.hits,maxHits:world.rival.maxHits,phase:world.rival.phase,stunTimer:world.rival.stunTimer,dashTime:world.rival.dashTime,graceTimer:world.rival.graceTimer}:null};}
       };
