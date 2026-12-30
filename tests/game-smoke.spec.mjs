@@ -2378,3 +2378,27 @@ test("výprava na kliknutí, sbírka, bezpečný návrat a obnova po načtení",
   await expect(page.locator("#bagValue")).toHaveText("1");
   expect(errors).toEqual([]);
 });
+
+test("filmové efekty respektují vodní masky a volbu hráče", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/?debug=1");
+  await page.evaluate(() => window.Actors.ready);
+  await page.evaluate(() => window.__lovecDebug.startLevel(4));
+  await expect.poll(() => page.evaluate(() => window.FieldSurface.info().water)).toMatch(/^(webgl2|cpu)$/);
+  const a = await page.evaluate(() => window.FieldSurface.info().frame);
+  await expect.poll(() => page.evaluate(() => window.FieldSurface.info().frame)).toBeGreaterThan(a);
+  await page.evaluate(() => window.__lovecDebug.startLevel(1));
+  await expect.poll(() => page.evaluate(() => window.FieldSurface.info().water)).toBeNull();
+  expect(await page.evaluate(() => window.FieldSurface.info().shaded)).toBe(true);
+  await page.reload();
+  await page.locator("#settingsButton").click();
+  await page.locator("#fxOption").click();
+  await expect(page.locator("#fxOption")).toHaveAttribute("aria-checked","false");
+  await page.reload();
+  await expect(page.locator("#fxOption")).toHaveAttribute("aria-checked","false");
+  await page.evaluate(() => window.__lovecDebug.startLevel(0));
+  await expect(page.locator("#hud")).toBeVisible();
+  expect(await page.evaluate(() => window.FieldSurface.info().shaded)).toBe(false);
+  expect(errors).toEqual([]);
+});

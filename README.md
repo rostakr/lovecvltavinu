@@ -1,5 +1,19 @@
 # Lovec vltavínů: Na zelené vlně — Reborn 5.4.2
 
+## Světlo a voda · sestavení 43
+
+V **Nastavení** lze přepnout **Filmové efekty**. Přepínač se ukládá pro příští návštěvu. Pokud má zařízení zapnuté omezení pohybu, nová hra začíná s efekty vypnutými. Při ručním zapnutí v tomto režimu zůstávají voda i oblačnost v klidu a rychlý pohyb se nerozmazává.
+
+- V Chlumu se v kalužích a mokrých brázdách odráží světlo. V Ločenicích zvýrazňuje nízké slunce písek a kamínky.
+- Mezi stromy v Nesměni jsou vidět paprsky a poletující pyl. V Besednici se za tmy převaluje opar kolem bagru.
+- Na Malši se vlní hladina podél nábřeží. Rychlost a směr vln mění odlesky. Na břehu zůstávají lampy a listy v klidu.
+
+### Jak se vykresluje krajina
+
+Hra používá původní 2D herní souřadnice. Polohy nálezů i průchodnost map zůstaly zachované. Stínování povrchu pracuje s jasem podkladu a výškovým polem z vrstev šumu, které modelují drobný odnos a usazování materiálu. Výška ovlivňuje osvětlení. Nezměnila fyziku pohybu. Odrazy kovu a nerovného terénu vycházejí z rozložení GGX s různou drsností. Model oblačnosti integruje hustotu ve vrstvách. Z pohledu shora je vidět stín mraků a rozptýlené světlo. Barevná křivka se aplikuje na terén a krátká směrová expozice při rychlém pohybu ponechává ovládací prvky ostré.
+
+Malše využívá samostatný fragmentový shader WebGL 2 v pomocné paměti. Na zařízeních bez hardwarové podpory používá náhradní výpočet vln na procesoru. Hlavní obraz vykresluje Canvas 2D. Pro práci s pixely musí prohlížeč načítat herní podklady ze stejného původu. Pro místní spuštění ze složky použijte níže uvedený server.
+
 ## Fotorealistická výprava · sestavení 42
 
 Spusťte hru na [GitHub Pages](https://rostakr.github.io/lovecvltavinu/). Pro místní spuštění použijte v kořeni projektu příkaz `node tools/serve-publish.mjs 4173 . /` a otevřete [localhost](http://127.0.0.1:4173/). Hra si po prvním úspěšném načtení uloží podklady pro offline hraní.

@@ -8,6 +8,9 @@ export const DISTRIBUTION_NOTICE_FILES = Object.freeze([
 export const PUBLISH_FILES = Object.freeze([
   ".nojekyll",
   "actors.js",
+  "air.js",
+  "hydrology.js",
+  "surface.js",
   "art/actors/car.webp",
   "art/actors/hunter.webp",
   "art/actors/machines.webp",
