@@ -23,19 +23,20 @@ test("tractor start stop turn and field-work evidence", async ({ page }) => {
   expect(Math.abs(stopped.wheelRotation - initial.wheelRotation)).toBeLessThan(.001);
 
   await page.evaluate(() => window.__lovecDebug.setPatrolMotion("tractor", { speed:145, working:true }));
-  await page.waitForTimeout(2500);
+  const odometer=()=>page.evaluate(()=>window.__lovecDebug.patrolSnapshot().find(p => p.type === "tractor"));
+  await expect.poll(async()=>(await odometer()).distanceTravelled,{timeout:10000}).toBeGreaterThan(250);
   const driving = await page.evaluate(() => window.__lovecDebug.patrolSnapshot().find(p => p.type === "tractor"));
   expect(driving.moving).toBe(true);
   expect(driving.distanceTravelled).toBeGreaterThan(250);
   expect(Math.abs(driving.wheelRotation)).toBeGreaterThan(2);
 
-  await page.waitForTimeout(1700);
+  await expect.poll(async()=>Math.abs((await odometer()).visualAngle-initial.visualAngle),{timeout:8000}).toBeGreaterThan(.45);
   const turned = await page.evaluate(() => window.__lovecDebug.patrolSnapshot().find(p => p.type === "tractor"));
   expect(turned.visualAngle).toBeGreaterThan(.35);
   expect(turned.distanceTravelled).toBeGreaterThan(driving.distanceTravelled);
 
   await page.evaluate(() => window.__lovecDebug.setPatrolMotion("tractor", { speed:0 }));
-  await page.waitForTimeout(450);
+  await expect.poll(async()=>(await odometer()).moving,{timeout:5000}).toBe(false);
   const stopA = await page.evaluate(() => window.__lovecDebug.patrolSnapshot().find(p => p.type === "tractor"));
   await page.waitForTimeout(700);
   const stopB = await page.evaluate(() => window.__lovecDebug.patrolSnapshot().find(p => p.type === "tractor"));
