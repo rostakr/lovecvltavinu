@@ -1,5 +1,18 @@
 # Lovec vltavínů: Na zelené vlně — Reborn 5.4.2
 
+## Fotorealistická výprava · sestavení 42
+
+Spusťte hru na [GitHub Pages](https://rostakr.github.io/lovecvltavinu/). Pro místní spuštění použijte v kořeni projektu příkaz `node tools/serve-publish.mjs 4173 . /` a otevřete [localhost](http://127.0.0.1:4173/). Hra si po prvním úspěšném načtení uloží podklady pro offline hraní.
+
+- Pohyb ovládají šipky, WASD, joystick nebo klepnutí do terénu. Shift zrychlí krok.
+- Mezerník provede akci u cíle. R spustí radar. Klepnutí na odhalený kámen spojí příchod a sběr.
+- B nebo batoh otevře sbírku. Esc slouží k návratu nebo pozastavení.
+- V nabídce lze projít trasu, vypnout navigaci či efekty a zkontrolovat rozehranou sbírku.
+
+[Podklady a grafika](docs/FOTOREALISTICKA_VYPRAVA.md)
+
+## Předchozí vývoj
+
 Pokračující vydání vycházející z opraveného balíčku 5.4.1. Na výslovné rozhodnutí vlastníka nahrazuje v repozitáři Staraverze větev vývoje 6.2.0.
 
 ## Opraveno

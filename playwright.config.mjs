@@ -26,10 +26,9 @@ function normalizeBasePath(value) {
 
 const webBasePath = normalizeBasePath(process.env.PLAYWRIGHT_BASE_PATH || "/");
 const publishMode = webBasePath !== "/";
+
 const basePathArg = JSON.stringify(webBasePath);
-const serverCommand = publishMode
-  ? `node tools/serve-publish.mjs ${port} ${webRootArg} ${basePathArg}`
-  : `python3 -m http.server ${port} --bind 127.0.0.1 --directory ${webRootArg}`;
+const serverCommand = `node tools/serve-publish.mjs ${port} ${webRootArg} ${basePathArg}`;
 const serverURL = `${baseURL}${webBasePath}index.html`;
 
 export default defineConfig({
