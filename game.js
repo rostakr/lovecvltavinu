@@ -1846,7 +1846,9 @@
       followPlayer(dt);
       updateHUD();return;
     }
-    if(updateMalseArrivalIncident(elapsed)){updateParticles(dt);followPlayer(dt);updateHUD();return;}
+    // A long first frame (decoding scenery or compiling the water shader)
+    // must not consume the whole encounter before it appears on screen.
+    if(updateMalseArrivalIncident(Math.min(.1,elapsed))){updateParticles(dt);followPlayer(dt);updateHUD();return;}
     if(waypoint){travel(dt);if(mode!=="playing")return;}else updatePlayerMovement(dt);
     updateHotspots(dt);updateProps(dt);updatePatrols(dt);updateRival(dt);resolveDanger(dt);if((dangerActive||state.heat>=68)&&dangerBeatTimer<=0){audio.sfx("heartbeat");dangerBeatTimer=state.heat>=88?.42:.68;}for(const ping of world.radarPings)ping.life-=dt;world.radarPings=world.radarPings.filter(ping=>ping.life>0);updateParticles(dt);findNearest();
     followPlayer(dt);
@@ -2060,7 +2062,8 @@
     switch(kind){
       case "prop":
         if(o.type==="npc"){
-          window.Actors.draw(ctx,o.role==="farmer"?"farmer":"ranger",x,y,80,Math.PI/2);
+          if(o.arrivalFranta)window.Actors.draw(ctx,"rival",x,y,83,Math.PI,t*9,true);
+          else window.Actors.draw(ctx,o.role==="farmer"?"farmer":"ranger",x,y,80,Math.PI/2);
           if(!o.used)fieldLabel(o.name,x,y-103,"#ffdf9a");
         }else if(o.type==="excavator"){
           window.Actors.draw(ctx,"excavator",x,y,88*(o.scale||1),o.x<800?Math.PI:0,o.workPhase||0,o.working);

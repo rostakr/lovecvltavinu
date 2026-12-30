@@ -208,7 +208,11 @@ test("render: viewport culling vynechá objekty mimo kameru a referenční scén
     window.__lovecDebug.setPlayer(360,1050);
     window.__lovecDebug.snapCameraToPlayer();
   });
-  await page.waitForTimeout(120);
+  // A newly decoded terrain can take longer than one fixed delay on mobile.
+  await expect.poll(
+    () => page.evaluate(() => window.__lovecDebug.snapshot().renderStats.candidates),
+    { timeout: 2_000 }
+  ).toBeGreaterThan(0);
   const live = await page.evaluate(() => window.__lovecDebug.snapshot().renderStats);
   expect(live.candidates).toBeGreaterThan(100);
   expect(live.culled).toBeGreaterThan(0);
@@ -888,7 +892,8 @@ test("první vstup do Malše skutečně odehraje jednorázový incident s Franto
   expect(during.world.items.find(item=>item.special==="certificate")).toMatchObject({active:true,hidden:true});
 
   await expect.poll(()=>page.evaluate(()=>window.__lovecDebug.malseSnapshot().arrivalIncidentActive),{timeout:3000}).toBe(false);
-  await page.goto("/?debug=1");
+  // Wait for the game entry point, then the actual continuation controls.
+  await openDebug(page);
   await page.locator("#continueButton").click();
   await page.locator("#briefButton").click();
   await expect.poll(()=>page.evaluate(()=>window.__lovecDebug.malseSnapshot())).toMatchObject({arrivalIncidentSeen:true,arrivalIncidentActive:false});
