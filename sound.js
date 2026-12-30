@@ -107,6 +107,7 @@
     }
     stopField() {
       clearTimeout(this.timer);
+      this.stopVehicle();
       if (!this.field) return;
       const t = this.ctx.currentTime;
       this.field.bus.gain.setTargetAtTime(0, t, .07);
@@ -119,6 +120,115 @@
       node.pan.value = side;
       node.connect(bus);
       return node;
+    }
+
+    // Four cylinders, four strokes: two firings per revolution. Render a
+    // slightly uneven train of pressure pulses once at 1440 RPM, then vary
+    // playback rate continuously. Wrap the decay tails across the loop seam.
+    engineBuffer(diesel) {
+      const rate = 24000, period = 500, count = 128;
+      const buffer = this.ctx.createBuffer(1, count * period, rate);
+      const samples = buffer.getChannelData(0);
+      const body = new Float32Array(period * 2);
+      const clatter = new Float32Array(body.length);
+      const exhaust = diesel ? 105 : 145;
+      for (let i = 0; i < body.length; i++) {
+        const t = i / rate, angle = 2 * Math.PI * exhaust * t;
+        const attack = 1 - Math.exp(-t * 2700);
+        body[i] = attack * (Math.sin(angle) * Math.exp(-t * 109)
+          + .55 * Math.sin(2.43 * angle) * Math.exp(-t * 180));
+        clatter[i] = attack * (diesel ? .78 : .33) * Math.exp(-t * 290);
+      }
+      for (let n = 0; n < count; n++) {
+        const start = n * period + Math.floor(random(0, diesel ? 28 : 13));
+        const amplitude = random(.86, 1.1) * (n % 4 === 0 ? 1.15 : 1);
+        for (let i = 0; i < body.length; i++) {
+          samples[(start + i) % samples.length] += amplitude * (body[i] + clatter[i] * random(-1, 1));
+        }
+      }
+      return buffer;
+    }
+
+    startVehicle(type, diesel, rpm) {
+      const c = this.ctx;
+      const engine = c.createBufferSource(), road = c.createBufferSource();
+      const tyre = c.createBiquadFilter(), roll = c.createGain();
+      const air = c.createBiquadFilter(), level = c.createGain();
+      const pan = c.createStereoPanner ? c.createStereoPanner() : null;
+      this.engines ||= {};
+      engine.buffer = this.engines[type] ||= this.engineBuffer(diesel);
+      engine.loop = road.loop = true;
+      engine.playbackRate.value = rpm / 1440;
+      road.buffer = this.noise;
+      tyre.type = "bandpass";
+      tyre.frequency.value = diesel ? 510 : 1010;
+      tyre.Q.value = .58;
+      air.type = "lowpass";
+      air.Q.value = .58;
+      roll.gain.value = level.gain.value = 0;
+      engine.connect(air);
+      road.connect(tyre).connect(roll).connect(air);
+      air.connect(level);
+      if (pan) level.connect(pan).connect(this.master);
+      else level.connect(this.master);
+      engine.start();
+      road.start(c.currentTime, random(0, 3));
+      this.motor = {type, engine, road, roll, air, pan, level, updated: -1};
+    }
+
+    stopVehicle() {
+      const m = this.motor;
+      if (!m) return;
+      this.motor = null;
+      clearTimeout(m.timer);
+      const t = this.ctx.currentTime;
+      m.level.gain.cancelScheduledValues(t);
+      m.level.gain.setTargetAtTime(0, t, .003);
+      m.level.gain.setValueAtTime(0, t + .020);
+      m.engine.stop(t + .023);
+      m.road.stop(t + .023);
+    }
+
+    // Positions are relative to the listener in world pixels, not screen
+    // coordinates. Smooth controls at the audio rate, even on slow displays.
+    vehicle(type, speed = 0, accel = 0, dx = 0, dy = 0) {
+      const diesel = type === "tractor";
+      if (!this.active || !this.field || this.level < 0 || (!diesel && type !== "car")) {
+        return this.stopVehicle();
+      }
+      const distance = Math.hypot(dx, dy), range = diesel ? 825 : 650;
+      if (!(distance < range) || !Number.isFinite(speed) || !Number.isFinite(accel)) return this.stopVehicle();
+      if (this.motor && this.motor.type !== type) this.stopVehicle();
+      const t = this.ctx.currentTime;
+      if (this.motor && t - this.motor.updated < .022) return;
+      const velocity = Math.min(1, Math.abs(speed) / (diesel ? 115 : 190));
+      const load = Math.max(-.55, Math.min(1, accel / (diesel ? 75 : 125)));
+      const rpm = diesel ? 760 + 970 * velocity + 200 * load : 860 + 1420 * velocity + 355 * load;
+      if (!this.motor) this.startVehicle(type, diesel, rpm);
+      const m = this.motor;
+      // Only a slight Doppler shift at field speeds. Ignore discontinuities
+      // when the player is moved back to a checkpoint or a frame was dropped.
+      const dt = t - m.updated;
+      const approach = dt > 0 && dt < .15 ? (m.distance - distance) / dt : 0;
+      const doppler = Math.abs(approach) < 510 ? 1 + approach / 13800 : 1;
+      m.updated = t;
+      m.distance = distance;
+      const near = 1 / Math.hypot(1, distance / (diesel ? 147 : 111));
+      const attenuation = near * (1 - (distance / range) ** 2) ** 2;
+      const intensity = (diesel ? .059 : .035) * (.66 + .33 * velocity + .24 * load);
+      m.engine.playbackRate.setTargetAtTime(rpm * doppler / 1440, t, .145);
+      m.air.frequency.setTargetAtTime(400 + near * (diesel ? 2350 : 1850), t, .07);
+      m.roll.gain.setTargetAtTime(velocity * (diesel ? .56 : 1.17), t, .095);
+      m.pan?.pan.setTargetAtTime(.89 * dx / Math.hypot(72, distance), t, .05);
+      const gain = m.level.gain;
+      gain.cancelScheduledValues(t);
+      gain.setTargetAtTime(attenuation * intensity, t, .039);
+      // Fade on the audio clock if the animation loop stalls or a modal
+      // opens. The wall-clock cleanup only releases already silent sources.
+      gain.setTargetAtTime(0, t + .13, .018);
+      gain.setValueAtTime(0, t + .30);
+      clearTimeout(m.timer);
+      m.timer = setTimeout(() => this.stopVehicle(), 450);
     }
 
     // A single decaying contact or filtered scrape. Durations are in seconds.
