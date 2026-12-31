@@ -240,3 +240,104 @@ button:disabled{cursor:default}
 #stageWait span:before{content:"";display:inline-block;width:10px;height:10px;border:2px solid #e8ffca66;border-top-color:var(--lime);border-radius:50%;margin-right:12px;animation:rotateStone .9s linear infinite}
 @keyframes rotateStone{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#stageWait span:before{animation:none}}
+
+/* Expedition view. Keep the centre clear and group readings at the frame edges. */
+#azimuth{display:none}
+#app.spatial #hud {
+  --gold:#ffe5a0;
+  --paper:#fffbef;
+  --shade:0 1px 3px #100f09,0 2px 10px #050907c4;
+  color:var(--paper);
+  background:linear-gradient(to bottom,#070f14a8,transparent min(22vh,173px)),
+    radial-gradient(ellipse min(45vw,580px) 25vh at left top,#040f1099,transparent),
+    linear-gradient(to top,#040d10ab,transparent min(18vh,150px));
+}
+#app.spatial #hud :is(.mission-panel,.danger-meter,.system-panel button,#compassBar,#walkHelp) {
+  border:none;box-shadow:none;background:transparent;backdrop-filter:none;
+  text-shadow:var(--shade);border-radius:0;color:var(--paper);
+}
+#app.spatial #hud .mission-panel{overflow:visible;padding:0;gap:19px;margin-left:6px;max-width:min(32vw,420px)}
+#app.spatial #hud .mission-index{
+  color:var(--gold);font:700 19px/36px Condensed,sans-serif;
+  width:36px;height:36px;text-align:center;padding:0;position:relative;
+  border:none;flex:0 0 36px;overflow:visible;letter-spacing:.04em;
+}
+#app.spatial #hud .mission-index:after {
+  content:"";position:absolute;inset:1px;
+  transform:rotate(45deg);border:1px solid #ffdf97cc;outline:1px solid #fff3bc55;outline-offset:3px;
+  background:linear-gradient(135deg,#9b75312b,#efe6aa0d);
+}
+#app.spatial #hud .mission-copy{padding:0}
+#app.spatial #hud #placeLabel{font:700 19px/1 Condensed,sans-serif;color:var(--gold);letter-spacing:.16em}
+#app.spatial #hud #objectiveLabel{font:650 15px/1.35 Manrope,sans-serif;margin-top:6px;color:var(--paper)}
+#app.spatial #hud .danger-meter {width:180px;padding:0;margin:17px auto 0 60px}
+#app.spatial #hud .danger-copy span,#app.spatial #hud .danger-copy strong{font:800 9px/1.2 Manrope,sans-serif;color:var(--paper);letter-spacing:.15em}
+#app.spatial #hud .danger-copy strong{color:#cef2b1}
+#app.spatial #hud .danger-meter.warning strong{color:var(--gold)}
+#app.spatial #hud .danger-meter:is(.detected,.critical) strong{color:#ff997a}
+#app.spatial #hud .danger-meter>i{height:3px;background:#fffbef54;box-shadow:0 1px 5px #0007;border-radius:0}
+#app.spatial #hud .system-panel{gap:4px}
+#app.spatial #hud .system-panel button{
+  color:var(--paper);border-radius:50%;border:1px solid transparent;
+  background:radial-gradient(circle,#0c161b40,transparent 70%);transition:background .15s;
+}
+#app.spatial #hud .system-panel button:hover,#app.spatial #hud #mainAction:hover{background:#121b1ca6;border-color:#ffeebc80}
+#app.spatial #hud .system-panel button svg,#app.spatial #hud #mainAction svg,#app.spatial #compassBar svg{filter:drop-shadow(0 1px 3px #0008)}
+#app.spatial #hud #openBag{color:var(--gold);position:relative;border-radius:7px}
+#app.spatial #hud #openBag:after{content:"";position:absolute;right:-2px;border-right:1px solid #fff9;height:42%}
+#app.spatial #hud #soundButton{font-size:0}
+#app.spatial #soundButton:after{
+  content:"";display:block;width:21px;height:21px;background:var(--paper);
+  mask:url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 9h4l6-5v16l-6-5H2z'/%3E%3Cpath d='M16 8q4 4 0 8m3-11q7 7 0 14' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+#app.spatial #soundButton[aria-pressed=false]:after{
+  mask-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 9h4l6-5v16l-6-5H2z'/%3E%3Cpath d='M16 9l6 6m0-6-6 6' stroke='black' stroke-width='2'/%3E%3C/svg%3E");
+}
+#app.spatial #hud #compassBar {top:calc(59px + var(--safe-t));color:var(--gold);padding:3px 11px;font-size:13px;font-weight:800}
+#app.spatial #compassBar svg{width:15px;height:15px;fill:var(--gold)}
+@media(min-width:981px) and (min-height:521px){
+#app.spatial #azimuth:not(:has(+ #compassBar:empty)) {
+  display:block;position:absolute;top:calc(25px + var(--safe-t));left:50%;transform:translateX(-50%);
+  width:min(360px,32vw);height:auto;filter:drop-shadow(0 1px 2px #181707);
+  mask-image:linear-gradient(to right,transparent,#000 12%,#000 88%,transparent);
+}
+}
+#app.spatial #hud #walkHelp{bottom:calc(2.2vh + var(--safe-b));font-weight:650;font-size:13px;letter-spacing:.015em}
+#app.spatial #walkHelp kbd{border-color:#f5f4ed9c;box-shadow:0 2px 4px #0003;background:#10181a68;border-radius:3px;text-transform:uppercase;letter-spacing:.035em}
+#app.spatial #hud #mainAction{color:var(--gold);border-inline-color:#fff6}
+#app.spatial #hud #mainAction.ready{color:#d8ffac}
+#app.spatial #hud #toast{
+  background:linear-gradient(90deg,transparent,#0b1618be 16%,#0b1618be 84%,transparent);
+  box-shadow:none;border:0;border-radius:0;padding:7px 40px;
+  top:20%;font:700 14px/1.5 Manrope,sans-serif;text-shadow:var(--shade);
+}
+#app.spatial #hud #toast.good{color:#e1f9c5}
+#app.spatial #controls #actionButton,#app.spatial #controls #moveZone{
+  background:radial-gradient(closest-side,#14201ccd,#0e191694 60%,#0e19165c);
+  border:1px solid #fbffe8a6;box-shadow:0 0 0 4px #181c1870,inset 0 0 0 4px #14201c3b;
+}
+#app.spatial #controls #actionButton {outline:1px solid #ffeda37d;outline-offset:3px}
+#app.spatial #controls #actionButton.ready {background:#3a502ada}
+#app.spatial #controls #actionButton *{color:#fff3c4;text-shadow:var(--shade)}
+#app.spatial #controls #stick{background:#fbf4d28c;border-color:#fff3c4}
+@media (max-width:980px),(max-height:520px) {
+  #app.spatial #hud .mission-panel{gap:13px;max-width:100%}
+  #app.spatial #hud .mission-index{width:27px;height:27px;line-height:27px;font-size:15px;flex-basis:27px}
+  #app.spatial #hud #placeLabel{font-size:15px}
+  #app.spatial #hud #objectiveLabel{font-size:12px;margin-top:4px}
+  #app.spatial #hud .danger-meter{margin:11px auto 0 46px;width:129px}
+  #app.spatial #hud .danger-copy strong{font-size:9px}
+
+  #app.spatial #hud #compassBar{top:calc(22px + var(--safe-t));font-size:12px;bottom:auto}
+  #app.spatial #hud #toast{font-size:12px;top:21%;padding-inline:26px}
+}
+@media(max-width:720px){
+  #app.spatial #hud #compassBar{top:calc(69px + var(--safe-t));right:var(--safe-r);left:auto;transform:none;font-size:11px}
+  #app.spatial #hud .danger-meter{width:min(28vw,130px)}
+  #app.spatial #hud .danger-copy{min-width:0}
+}
+@media(max-height:500px){
+  #app.spatial #hud #compassBar{bottom:calc(14px + var(--safe-b));left:50%;transform:translateX(-50%);right:auto;top:auto}
+  #app.spatial #hud .mission-panel{max-width:43vw}
+  #app.spatial #hud #toast{top:16%;font-size:11px}
+}

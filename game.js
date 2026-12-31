@@ -652,6 +652,38 @@
     const priority=o=>dist(player,o)+(o.hidden||o.needsFill&&!o.revealed?160:0)-(o.type==="hole"?700:0);
     return things.sort((a,b)=>priority(a)-priority(b))[0];
   }
+  // The compass stays in CSS pixels and follows the camera, not the actor.
+  const compass=$("azimuth").getContext("2d");
+  let previousBearing="";
+  function heading(yaw,angle){
+    const degrees=180/Math.PI;
+    const bearing=-yaw*degrees;
+    const target=Math.atan2(Math.sin(angle),Math.cos(angle))*degrees;
+    const key=Math.round(bearing*4)+"/"+Math.round(target*4);
+    if(key===previousBearing)return;
+    previousBearing=key;
+    const labels=["S","SV","V","JV","J","JZ","Z","SZ"];
+    const c=compass;
+    c.setTransform(2,0,0,2,360,0);
+    c.clearRect(-180,0,360,38);
+    c.fillStyle="#fffbe9";c.textAlign="center";
+    c.fillRect(-180,25,360,.7);
+    for(let i=Math.ceil((bearing-72)/5);i<=(bearing+72)/5;i++){
+      const x=Math.round((i*5-bearing)*5)/2;
+      if(i%9===0){
+        c.font=(i%18===0?"800 13px":"700 10px")+" Manrope,sans-serif";
+        c.fillText(labels[(i/9%8+8)%8],x,15);
+      }
+      const size=i%9===0?7:i%3===0?5:2;
+      c.fillRect(x-.5,25-size,1,size);
+    }
+    const a=clamp(target*2.5,-143,143);
+    c.translate(a,25);
+    c.beginPath();c.moveTo(0,-6);c.lineTo(5,0);c.lineTo(0,6);c.lineTo(-5,0);c.closePath();
+    c.fillStyle="#2a2a19";c.fill();
+    c.strokeStyle="#ffe7a4";c.lineWidth=1.5;c.stroke();
+    c.fillStyle="#ffdb7d";c.fillRect(-1.5,-1.5,3,3);
+  }
   function updateGuide(){
     const target=prefs.guide?waypointTarget():null;
     const nav=$("compassBar");
@@ -670,6 +702,7 @@
     }
     if(target&&nav.firstElementChild){
       navAngle=Math.atan2(target.y-player.y,target.x-player.x)+Math.PI/2+(spatial()?expedition.yaw:0);
+      if(spatial())heading(expedition.yaw,navAngle);
       nav.firstElementChild.style.transform="rotate("+navAngle+"rad)";
     }
     const verb=nearest?actionPresentation(nearest)[1]:scanCooldown>0?"Radar · "+scanCooldown.toFixed(1).replace(".",",")+" s":"Radar";
@@ -2147,6 +2180,15 @@
   }
   function fieldLabel(text,x,y,color="#f7f6eb"){
     ctx.save();ctx.translate(x,y);
+    if(spatial()){
+      ctx.font="800 "+(viewport.w<540?12:14)+"px Manrope,sans-serif";
+      ctx.textAlign="center";ctx.textBaseline="bottom";
+      ctx.shadowColor="#140d06";ctx.shadowBlur=5;ctx.shadowOffsetY=1;
+      ctx.fillStyle="#fffbea";ctx.fillText(text,0,-8);ctx.fillText(text,0,-8);
+      ctx.beginPath();ctx.moveTo(-5,-4);ctx.lineTo(0,2);ctx.lineTo(5,-4);
+      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+      ctx.restore();return;
+    }
     const sc=clamp(1.05/zoom,.85,1.3);
     ctx.scale(sc,sc);ctx.font="800 13px Manrope, sans-serif";
     ctx.textAlign="center";ctx.textBaseline="middle";
@@ -3504,7 +3546,7 @@
     g.addColorStop(1,"rgba(0,0,0,.26)");
     ctx.fillStyle=g;
     ctx.fillRect(0,0,viewport.w,viewport.h);
-    if(prefs.fx&&world?.theme==="field"){
+    if(prefs.fx&&world?.theme==="field"&&!spatial()){
       ctx.strokeStyle="rgba(190,225,229,.15)";
       ctx.lineWidth=1;
       const t=reducedMotion?0:renderNow()*.18;

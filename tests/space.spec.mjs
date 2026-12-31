@@ -242,3 +242,49 @@ test("Bez WebGL 2 zůstane hra ve 2D a radar je použitelný", async ({ page }) 
   await page.keyboard.press("r");
   expect(await page.evaluate(() => window.__lovecDebug.snapshot().world.surfaceVisible)).toBeGreaterThan(0);
 });
+
+test("3D · vykreslení scény, výškový radar, kompas a otisky bot", async ({ page }) => {
+  await page.goto("/?debug=1");
+  await page.evaluate(() => {
+    const T = window.T3;
+    // r169 creates render() on each instance. Wrap the public constructor
+    // instead of relying on private WebGL state or exposing the live scene.
+    const Renderer = T.WebGLRenderer;
+    window.T3 = { ...T, WebGLRenderer: class extends Renderer {
+      constructor(...args) {
+        super(...args);
+        const draw = this.render;
+        this.render = (scene, camera) => {
+          if (camera.isPerspectiveCamera && scene.fog) window.sampleWorld = scene;
+          if (camera.isOrthographicCamera && this.getRenderTarget() === null) window.composited = true;
+          return draw.call(this, scene, camera);
+        };
+      }
+    }};
+    const land = window.FieldLand;
+    window.FieldLand = (...args) => {
+      const field = land(...args);
+      window.soil = field.terrain;
+      return field;
+    };
+  });
+  const scene = await start(page);
+  if (scene.cinematic) expect(await page.evaluate(() => !!window.composited)).toBe(true);
+  const viewport = page.viewportSize();
+  const dial = page.locator("#azimuth");
+  if (viewport.width > 980 && viewport.height > 520) await expect(dial).toBeVisible();
+  else await expect(dial).toBeHidden();
+  await page.evaluate(() => {
+    const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <opaque_fragment>" };
+    window.soil.material.onBeforeCompile(shader);
+    window.pulse = shader.uniforms.sweep.value;
+  });
+  await page.keyboard.press("r");
+  await page.waitForFunction(() => window.pulse.w > 0 && window.pulse.z > 0);
+  await page.keyboard.down("w");
+  await page.waitForFunction(() => window.sampleWorld.children.some(o =>
+    o.visible && o.geometry?.attributes.stamp?.array.some(t => t >= 0)));
+  await page.keyboard.up("w");
+  expect(await page.evaluate(() => window.sampleWorld.children
+    .find(o => o.geometry?.attributes.stamp).geometry.attributes.position.array.every(Number.isFinite))).toBe(true);
+});

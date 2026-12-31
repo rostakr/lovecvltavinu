@@ -1,5 +1,19 @@
 # Lovec vltavínů: Na zelené vlně — Reborn 5.4.2
 
+## Světlo po dešti · sestavení 49
+
+Výprava začíná po dešti v Chlumu. V brázdách se odráží ranní světlo, při chůzi v hlíně zůstávají otisky bot a vlna radaru kopíruje povrch pole. V Nesměni pronikají mezi stromy paprsky, v Besednici svítí stožáry nad výkopem. Na nábřeží Malše si můžeš prohlédnout výlohy, plakáty a odrazy domů na vodě.
+
+Kamera míří přes pravé rameno. V horní části obrazovky ukazuje zlatá šipka směr k dalšímu cíli. Na široké obrazovce je nad ní kompas. Směrovou nápovědu lze vypnout v nastavení. Každá z šesti postav má upravený oděv, vybavení a model hlavy. Hra dál používá čtyři pohybové klipy ze sestavení 46.
+
+### Grafické režimy
+
+V nabídce **Nastavení** zapni **3D prostředí** a **Filmové efekty**. Na podporované grafice používá `field3d/optics.js` mezivýsledek s vysokým dynamickým rozsahem, hloubkovou mapu a stínovou mapu slunce. Viditelnost světla se vyhodnocuje ve vzduchu podél paprsku z kamery, jasné plochy vrhají měkkou záři. Pak následuje lokální ztmavení prohlubní, zaostření okolí lovce, převod ACES a barevná korekce pro běžný displej.
+
+Bez rozšíření WebGL 2 `EXT_color_buffer_float` nebo s vypnutými filmovými efekty se scéna kreslí přímo na obrazovku. Softwarové vykreslování má omezené rozlišení a vypnuté stíny. Při systémové volbě omezení pohybu je výchozí nastavení efektů vypnuté. Na telefonu se používá menší stínová mapa a méně vzorků na paprsek. Na pomalejším zařízení lze vypnout filmové efekty a pokračovat ve stejné hře.
+
+Ranní panorama je lokální převod [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) od Grega Zaala a Jaroda Guesta z Poly Haven pod [licencí CC0](https://polyhaven.com/license). Všechny soubory včetně panoramatu jsou zahrnuté v offline revizi 49. Změny nevyžadují nový formát uložené hry.
+
 ## Prostorová výprava · sestavení 46
 
 V Chlumu, Ločenicích, Nesměni, Besednici a na Malši se pohybuješ v trojrozměrné krajině. Směr chůze je vztažený ke kameře. Tažením po scéně se rozhlédneš, klepnutím na povrch nebo na odhalený předmět se k němu vydáš. Směrovka ukazuje další cíl i tehdy, když je za zády.
@@ -30,7 +44,7 @@ Pro terén a světlo byly do WebP převedeny [materiály Poly Haven s licencí C
 
 ### Kontroly
 
-`npm run test:3d` ověřuje pět scén, pohyb strojů, kostru, ovládání kamery, sběr, návrat do hry a dostupnost klasického pohledu bez WebGL 2. `npm run test:smoke`, `npm run test:visual` a původní zkoušky pohybu explicitně vybírají klasický pohled kvůli porovnávání obrazových souřadnic a referenčních snímků. `npm run test:offline` a `npm run test:publish` používají běžné nastavení hry.
+`npm run test:3d` ověřuje pět scén, pohyb strojů, kostru, ovládání kamery, sběr, návrat do hry, chování kompasu, otisky bot, vykreslení radaru a dostupnost klasického pohledu bez WebGL 2. `npm run test:smoke`, `npm run test:visual` a původní zkoušky pohybu explicitně vybírají klasický pohled kvůli porovnávání obrazových souřadnic a referenčních snímků. `npm run test:offline` a `npm run test:publish` používají běžné nastavení hry.
 
 
 ## Lidé v krajině · sestavení 45
