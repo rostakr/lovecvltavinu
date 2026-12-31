@@ -288,3 +288,31 @@ test("3D · vykreslení scény, výškový radar, kompas a otisky bot", async ({
   expect(await page.evaluate(() => window.sampleWorld.children
     .find(o => o.geometry?.attributes.stamp).geometry.attributes.position.array.every(Number.isFinite))).toBe(true);
 });
+
+test("3D · návštěva KD Slavie od vstupu k porotě pouze přes směrovou nápovědu", async ({ page, hasTouch }) => {
+  await page.goto("/?debug=1&slavie=1");
+  const press = async selector => hasTouch ? page.tap(selector) : page.click(selector);
+  await press("#briefButton");
+  const scene = await ready(page, "slavie");
+  expect(scene.motors).toEqual([]);
+  await expect(page.locator("#heatPill")).toBeHidden();
+  const walk = () => press("#compassBar");
+  // The guide uses the nearest empty case. The order can depend on the
+  // side of the pedestal where the player stops.
+  const picks = { "Původ": 0, "Zachování": 1, "Vzácnost": 3 };
+  for (let i=0; i<3; i++){
+    await walk();
+    await expect(page.locator("#caseScreen")).toBeVisible({timeout:30000});
+    const label=await page.locator("#caseTitle").textContent();
+    expect(picks).toHaveProperty(label);
+    await press('[data-stone-id="ukazka-'+picks[label]+'"]');
+    delete picks[label];
+    await expect(page.locator("#caseScreen")).toBeHidden();
+    await expect.poll(()=>page.evaluate(()=>window.__lovecDebug.hallSnapshot().slots.filter(Boolean).length)).toBe(i+1);
+  }
+  await walk();
+  await expect(page.locator("#juryScreen")).toBeVisible({timeout:30000});
+  await press("#juryButton");
+  await expect(page.locator("#resultScreen")).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem("lovecVltavinuRebornSaveV5_4_2"))).toBeNull();
+});

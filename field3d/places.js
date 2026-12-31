@@ -1021,6 +1021,354 @@
         for(const side of [-1,1])box(stone,ash,side*16.5,.48,0,9,.55,4.69,0,0,-.246*side);
       });
     }
+    // Preserving the camera-to-player sight line also keeps touch targets
+    // accessible behind a counter. The dimensions are in world metres.
+    function crosses(x,z,width,depth,top) {
+      return (p,target)=>{
+        if(!target)return false;
+        let lo=0,hi=.99;
+        for(const [a,b,size] of [[p.x-x,target.x-x,width*.5+.106],[p.z-z,target.z-z,depth*.5+.106]]){
+          const d=b-a;
+          if(Math.abs(d)<.00001){if(Math.abs(a)>size)return false;continue}
+          const u=(-size-a)/d,v=(size-a)/d;
+          lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+          if(lo>hi)return false;
+        }
+        return p.y+(target.y+.94-p.y)*hi<top+.15;
+      };
+    }
+
+    // Na zelené vlně. The low outdoor cabinets use the same material palette
+    // and contour-line motif as the indoor exhibition and jury desk.
+    const wind={value:0};
+    function exhibition(){
+      const jade=0x104a3a,deep=0x072d24,gold=0xd7ac61,ivory=0xffeed2,linen=0xeed4a8;
+      const front=primitive("face",()=>new T.PlaneGeometry());
+      const mark=finish("fairCanvas",.94,.008,1);
+      const lens=finish("fairGlass",.155,.14,1);
+      mats[lens].transparent=true;mats[lens].opacity=.16;mats[lens].depthWrite=false;
+      const gems=finish("moldavite",.234,.13,1,null,0,0x0d2003);
+      const crag=primitive("crag",()=>{
+        const geo=new T.IcosahedronGeometry(1,2),p=geo.attributes.position;
+        for(let i=0;i<p.count;i++){
+          const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+          const f=1+.168*sin(x*11+y*3)*cos(z*12)+.13*sin(21*z-17*y);
+          p.setXYZ(i,x*f+.16*z*z,y*f,z*f);
+        }
+        geo.computeVertexNormals();
+        geo.setIndex(Array.from({length:p.count},(_,i)=>i));
+        return geo;
+      });
+      function sample(x,y,z,r,i) {
+        stamp(crag,gems,[0x617b26,0x598434,0x2b6b27,0x436d19][i%4],x,y,z,r*1.14,r*.786,r*.613,.21,i*1.783,.239);
+      }
+      function print(id,w,d,draw) {
+        const name="label/fair-"+id;
+        const map=texture(w,d,draw,false);
+        finish(name,.67,.015,0,map);
+        mats[name].emissive.setHex(0xffffff);mats[name].emissiveMap=map;
+        mats[name].emissiveIntensity=.33;
+        return name;
+      }
+      function meshPrint(m,x,y,z,w,d,rz=0){stamp(front,m,0xffffff,x,y,z,w,d,1,0,0,rz)}
+      function wave(g,w,d) {
+        g.fillStyle="#0c382f";g.fillRect(0,0,w,d);
+        g.strokeStyle="#e1bb75";g.lineWidth=3;g.strokeRect(9,9,w-18,d-18);
+        for(let i=0;i<14;i++){
+          g.strokeStyle=i%4?"#78c2918c":"#e6bb6d";g.lineWidth=1.6;
+          g.beginPath();
+          for(let j=0;j<=96;j++){
+            const t=j/96;
+            g.lineTo(12+(w-24)*t,d*(.86+.038*sin(t*9+i*.296)+.046*cos(t*13+i*.074)-.007*i));
+          }
+          g.stroke();
+        }
+        g.fillStyle="#ffedd1";g.textAlign="center";
+      }
+      const show=print("title",1536,344,(g,w,d)=>{
+        wave(g,w,d);
+        g.font="bold 44px Arial";g.fillText("V Ý S T A V A    V L T A V Í N Ů     /     K D   S L A V I E",w/2,80);
+        g.font="italic 154px Georgia, serif";g.fillText("Na zelené vlně",w/2,214);
+      });
+      const way=print("entrance",768,174,(g,w,d)=>{
+        wave(g,w,d);
+        g.font="bold 77px Arial";g.fillText("REGISTRACE",w*.432,104);
+        g.strokeStyle="#ffd686";g.lineWidth=14;g.beginPath();g.moveTo(629,90);g.lineTo(700,37);
+        g.lineTo(645,37);g.moveTo(700,37);g.lineTo(700,90);g.stroke();
+      });
+      const titles=["Lupa","Fotoarchiv","Kniha nálezů","REGISTRACE"].map((label,i)=>
+        print(i,1024,204,(g,w,d)=>{
+          wave(g,w,d);
+          if(i!==3){
+            g.fillStyle="#ffdc97";g.font="bold 94px Georgia, serif";g.fillText("0"+(i+1),116,119);
+            g.fillRect(218,32,3,111);
+          }
+          g.fillStyle="#fff1cd";g.font=i===3?"bold 101px Arial":"bold 109px Georgia, serif";
+          g.fillText(label,i===3?w*.5:w*.603,121,i===3?916:716);
+        }));
+      const facades=["Lupa","Fotoarchiv","Kniha nálezů"];
+      function desk(index,width,depth) {
+        const f=depth/2;
+        box(mark,deep,0,.481,0,width-.073,.897,depth-.08);
+        for(let j=0;j<21;j++)box(timber,j%2?0xa97b4c:0xc39a71,width*(j-10)/22,.492,f-.034,.071,.826,.069);
+        box(brass,gold,0,.107,0,width-.03,.063,depth-.032);
+        box(timber,0x975e39,0,.949,0,width,.091,depth);
+        box(brass,gold,0,.892,f-.019,width,.026,.046);
+        box(mark,jade,0,.505,f+.012,1.971,.469,.036);
+        meshPrint(index===3?titles[index]:show,0,.505,f+.034,1.953,.432);
+        if(index===3)return;
+        for(const side of [-1,1]){
+          const x=side*(width*.5-.087);
+          post(brass,gold,x,1.213,-f+.092,.045,2.426);
+          box(timber,bark,x,1.926,-f+.092,.077,.862,.091);
+          post(bulb,ivory,x,2.115,.21,.057,.127);
+          box(brass,gold,x,2.202,.21,.154,.064,.148);
+          beam(timber,bark,x,1.81,-f+.085,x,2.284,.164,.058);
+          box(timber,bark,x,2.342,0,.083,.086,depth+.15);
+        }
+        const color=[jade,0x82422c,0x2c4752][index];
+        // Pitched linen sun shades and contrasting woven panels.
+        for(let j=-5;j<=5;j++){
+          box(mark,j%2?ivory:linen,j*width/11,2.52,0,width/11+.002,.058,depth+.18,.153);
+          box(mark,j%2?ivory:linen,j*width/11,2.32,f+.073,width/11,.177,.054);
+        }
+        box(mark,color,0,2.424,f+.098,width+.056,.551,.066);
+        meshPrint(titles[index],0,2.42,f+.136,width,.506);
+        local(0,2.356,-f-.109,PI,()=>{
+          box(mark,color,0,0,-.027,width,.508,.04);
+          meshPrint(show,0,0,0,width-.055,.488);
+        });
+      }
+      const lensDisk=primitive("lens",()=>new T.CircleGeometry(1,36));
+      local(17.2,0,18.75,0,()=>{
+        desk(0,2.64,1.35);
+        for(let j=-1;j<=1;j++){
+          const x=j*.799;
+          box(timber,umber,x,1.043,.133,.756,.097,.774);
+          box(mark,0xc0ad83,x,1.094,.133,.691,.024,.72);
+          for(let i=0;i<4;i++){
+            const a=x+(i%2?.162:-.162),z=i<2?-.009:.302;
+            sample(a,1.162,z,.073+.039*random(),i+2);
+            box(paint,ivory,a,1.113,z+.136,.17,.01,.063);
+          }
+        }
+        // A suspended geological loupe framing a large sculpted specimen.
+        box(brass,gold,0,1.179,-.296,.626,.045,.276);
+        post(brass,gold,0,1.314,-.313,.022,.263);
+        sample(0,1.56,-.207,.229,1);
+        arc(brass,gold,0,1.564,.044,.349,.036,PI*2,36);
+        arc(iron,ink,0,1.564,.043,.308,.011,PI*2,36);
+        stamp(lensDisk,lens,0xb8eee8,0,1.564,.044,.309,.309,1);
+        beam(brass,gold,.271,1.355,.044,.469,1.227,.044,.052);
+        beam(timber,bark,.385,1.283,.044,.764,1.046,.044,.106);
+      });
+      flush(facades[0],crosses(17.2,18.75,2.71,1.56,2.655));
+
+      // Contact sheet. Miniature archival landscape illustrations on rag paper.
+      const photos=print("archive",1024,512,(g,w,d)=>{
+        g.fillStyle="#433021";g.fillRect(0,0,w,d);
+        const names=["Chlum","Ločenice","Nesměň","Besednice"];
+        for(let j=0;j<4;j++){
+          g.save();g.translate(158+j*226,218+(j%2?28:0));g.rotate(sin(j*2.39)*.118-.048);
+          g.fillStyle="#f1debb";g.fillRect(-111,-137,222,295);
+          const sky=g.createLinearGradient(0,-120,0,80);
+          sky.addColorStop(0,"#796f60");sky.addColorStop(.52,"#f2dfb6");sky.addColorStop(1,"#bfa37e");
+          g.fillStyle=sky;g.fillRect(-98,-123,196,208);
+          for(let k=0;k<4;k++){
+            g.fillStyle=["#928874","#766b55","#483d29","#c5a374"][k];
+            g.beginPath();g.moveTo(-98,85);
+            for(let x=-98;x<=98;x+=2)g.lineTo(x,-33+sin(j+x*.023+k)*19+30*k-random()*12);
+            g.lineTo(98,85);g.fill();
+          }
+          for(let n=0;n<14;n++){
+            const x=random()*164-82,y=random()*42;
+            g.fillStyle="#332d21";g.fillRect(x-2,y-25,4,50);
+            for(let k=0;k<4;k++){
+              const ht=y-77+k*19;
+              g.beginPath();g.moveTo(x,ht);g.lineTo(x-10-k*2,ht+30);g.lineTo(x+10+k*2,ht+30);g.fill();
+            }
+          }
+          g.textAlign="center";g.fillStyle="#443225";g.font="italic 32px Georgia, serif";g.fillText(names[j],0,132);
+          g.fillStyle="#b49857";g.beginPath();g.arc(0,-136,8,0,PI*2);g.fill();
+          g.restore();
+        }
+      });
+      local(26.45,0,11.86,0,()=>{
+        desk(1,2.58,1.25);
+        box(timber,bark,0,1.608,-.494,2.291,1.069,.066);
+        meshPrint(photos,0,1.612,-.449,2.197,1.005);
+        for(let j=0;j<4;j++){
+          box(timber,j%2?bare:umber,-.735,1.034+.061*j,.114,.659,.067,.449,0,.12*sin(j*4));
+          box(paint,bone,-.735,1.038+.061*j,.114,.652,.04,.47,0,.12*sin(j*4));
+        }
+        // Period folding camera with bellows and an offset finder.
+        box(iron,ink,.279,1.169,.167,.633,.331,.24);
+        box(brass,gold,.279,1.338,.167,.654,.044,.255);
+        box(iron,ink,.451,1.408,.174,.165,.099,.206);
+        for(let j=0;j<5;j++)box(iron,j%2?0x29251e:0x151514,.271,1.17,.273+.042*j,.293-.017*j,.246-.016*j,.05);
+        post(brass,gold,.271,1.17,.498,.102,.069,.102,20,half);
+        post(iron,ink,.271,1.17,.544,.082,.035,.082,20,half);
+      });
+      flush(facades[1],crosses(26.45,11.86,2.63,1.48,2.655));
+      const ledger=print("book",512,512,(g,w,d)=>{
+        g.fillStyle="#eddbb6";g.fillRect(0,0,w,d);g.strokeStyle="#9f6949";
+        g.lineWidth=2;g.strokeRect(28,26,w-56,d-52);
+        g.fillStyle="#67492f";g.font="bold 26px Georgia, serif";g.fillText("Kniha nálezů",51,77);
+        for(let i=0;i<11;i++){
+          g.fillStyle="#a98867";g.fillRect(43,119+i*33,427,2);
+          for(let j=0;j<3;j++){
+            g.beginPath();g.moveTo(53+136*j,115+i*33);
+            for(let k=0;k<24;k++)g.lineTo(53+136*j+4*k,115+i*33-(k%2?4:16)*random());
+            g.strokeStyle="#443d30";g.stroke();
+          }
+        }
+      });
+      local(30.10,0,6.70,0,()=>{
+        desk(2,2.64,1.10);
+        box(timber,umber,0,1.211,-.074,1.267,.101,.83,.393);
+        for(const sign of [-1,1]){
+          box(timber,0x572a19,.311*sign,1.266,-.021,.629,.075,.831,.393);
+          box(paint,bone,.303*sign,1.329,.019,.576,.103,.778,.393);
+          stamp(front,ledger,0xffffff,.303*sign,1.382,.041,.568,.771,1,-1.178);
+          box(brass,gold,.302*sign,1.141,.387,.578,.054,.039);
+        }
+        for(let j=0;j<3;j++){
+          post(iron,ink,.876,1.074,.146,.11,.138,.081,12);
+          beam(brass,gold,.876,1.13,.14,.739+j*.115,1.504+.061*j,.082,.021);
+        }
+        post(brass,gold,-.854,1.236,.091,.022,.473);
+        box(iron,0x32624e,-.853,1.469,.091,.432,.124,.239);
+        box(bulb,ivory,-.853,1.405,.091,.378,.037,.177);
+      });
+      flush(facades[2],crosses(30.10,6.7,2.69,1.36,2.655));
+      local(36.77,0,6.57,0,()=>{
+        desk(3,2.64,.70);
+        for(let i=0;i<5;i++){
+          box(mark,ivory,-.749,1.022+.021*i,.049,.364,.02,.245,0,.065*sin(i*3));
+          box(mark,jade,-.749,1.032+.021*i,.049,.366,.005,.247,0,.065*sin(i*3));
+        }
+        box(iron,ink,.496,1.013,-.009,.533,.029,.354);
+        box(iron,0x282e2e,.499,1.194,.163,.540,.376,.033,.122);
+        post(brass,gold,.499,1.204,.183,.041,.041,.041,12,half);
+        box(timber,bark,.995,1.1,.008,.155,.184,.131);
+        for(let j=-1;j<=1;j++)beam(brass,gold,.995,1.18,.008,.995+.088*j,1.356,.06,.021);
+      });
+      flush("Registrace",crosses(36.77,6.57,2.67,.76,1.37));
+      // The service lane remains open under a lightweight double truss.
+      const west=19.93,east=25.56,centre=(west+east)/2;
+      for(const x of [west,east])local(x,0,14.75,0,()=>{
+        box(iron,ink,0,.084,0,.486,.157,.613);
+        for(const a of [-1,1])for(const b of [-1,1])
+          post(iron,0x645542,a*.13,2.547,b*.112,.031,5.095);
+        for(let i=0;i<15;i++){
+          const a=i%2?.13:-.13;
+          beam(brass,gold,a,.339*i,.112,-a,.339*(i+1),.112,.03);
+          beam(iron,ink,a,.339*i,-.112,-a,.339*(i+1),-.112,.03);
+        }
+        box(mark,jade,0,.725,0,.347,1.361,.364);
+        box(brass,gold,0,1.395,0,.376,.056,.398);
+        post(brass,gold,0,5.114,0,.137,.107);
+        post(bulb,ivory,0,5.251,0,.084,.173,.051,9);
+      });
+      for(const a of [3.384,4.608,4.906])box(iron,ink,centre,a,14.75,east-west,.067,.228);
+      for(let j=0;j<20;j++){
+        const a=west+j*.2815;
+        beam(brass,gold,a,4.608,14.832,a+.28,4.906,14.832,.027);
+        if(j%3===0){
+          post(iron,ink,a+.121,4.538,14.948,.092,.23,.09,9,-.639);
+          post(bulb,ivory,a+.121,4.432,15.027,.073,.018,.071,9,-.639);
+        }
+      }
+      box(mark,jade,centre,3.994,14.75,5.376,1.186,.095);
+      meshPrint(show,centre,3.995,14.806,5.354,1.17);
+      local(centre,3.995,14.694,PI,()=>meshPrint(show,0,0,0,5.354,1.17));
+      meshPrint(way,centre,3.148,14.835,2.331,.489);
+      box(mark,deep,centre,3.14,14.79,2.394,.512,.077);
+      // The right leg is near the photo archive. Use a little more clearance
+      // here so the "02" header remains legible over the player's shoulder.
+      const westLeg=crosses(west,14.75,.76,.45,5.36);
+      const eastLeg=crosses(east,14.75,1.34,.45,5.36);
+      flush("Brána", (p,t)=>westLeg(p,t)||eastLeg(p,t)||
+        (p.y>2.91&&p.y<5.55&&Math.abs(p.z-14.75)<.48&&Math.abs(p.x-centre)<3.1));
+
+      // Suspended cloth pennants and festoon lighting. A shared breeze bends
+      // the free corner of every triangle, while both endpoints stay fixed.
+      const flag=finish("fairFlags",.92,0,0);
+      mats[flag].side=T.DoubleSide;
+      mats[flag].onBeforeCompile=shader=>{
+        shader.uniforms.fairTime=wind;
+        shader.vertexShader="uniform float fairTime;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
+          #include <begin_vertex>
+          float gust=sin(position.x*.69+position.z*.47+fairTime*2.35);
+          transformed.xz+=uv.y*vec2(.07,.17)*gust;
+          transformed.y+=uv.y*.046*gust*gust;
+        `);
+      };
+      const banner=primitive("pennant",()=>{
+        const geo=new T.BufferGeometry();
+        geo.setAttribute("position",new T.Float32BufferAttribute([-.5,0,0,0,-1,.057,.5,0,0],3));
+        geo.setAttribute("uv",new T.Float32BufferAttribute([0,0,.5,1,1,0],2));
+        geo.setIndex([0,1,2]);geo.computeVertexNormals();return geo;
+      });
+      const globe=primitive("fairBulb",()=>new T.SphereGeometry(1,6,5));
+      function festoon(x,y,z,X,Y,Z,sag){
+        const dist=hypot(X-x,Z-z),angle=atan2(z-Z,X-x),n=Math.ceil(dist/.709);
+        local(x,0,z,angle,()=>{
+          const height=t=>y+t*(Y-y)-4*sag*t*(1-t);
+          for(let j=0;j<n;j++){
+            const l=j/n,r=(j+1)/n,u=(l+r)/2;
+            beam(iron,ink,l*dist,height(l),0,r*dist,height(r),0,.017);
+            if(j%3!==2)stamp(banner,flag,[jade,ivory,gold,0x358478][j%4],dist*u,height(u),0,.445,.651,.58,0,0,atan2(height(r)-height(l),dist/n));
+            else{
+              post(iron,ink,u*dist,height(u)-.096,0,.026,.186);
+              stamp(globe,bulb,ivory,u*dist,height(u)-.241,0,.072,.089,.072);
+            }
+          }
+        });
+      }
+      festoon(west,4.947,14.75,8.48,4.08,25,.537);
+      festoon(west,4.947,14.75,8.48,4.08,11,.548);
+      festoon(east,4.947,14.75,34.41,6.035,4.792,.834);
+      festoon(east,4.947,14.75,43.42,4.08,18,.74);
+      festoon(8.48,4.08,4,24.83,6.037,4.46,.63);
+      // The long green streamers frame the entrance without masking the doors.
+      const pennant=print("flag",256,768,(g,w,d)=>{
+        wave(g,w,d);g.translate(161,299);g.rotate(-half);
+        g.font="italic 64px Georgia, serif";g.fillText("Na zelené vlně",0,0,482);
+      });
+      for(const x of [29.14,39.9]){
+        box(brass,gold,x,7.538,4.98,1.197,.039,.037);
+        box(mark,deep,x,6.087,4.947,1.027,2.851,.032);
+        meshPrint(pennant,x,6.087,4.974,1.011,2.842);
+      }
+      for(const z of [4,11,18,25])local(8.48,0,z,.764,()=>{
+        box(brass,gold,.324,3.114,0,.754,.033,.039);
+        box(mark,deep,.379,2.171,-.009,.584,1.845,.021);
+        meshPrint(pennant,.379,2.171,.008,.578,1.839);
+      });
+      // Fixed plaques remain legible on either approach to the quay.
+      for(const [x,z,r] of [[8.81,23.37,.99],[43.186,9.96,-1.23]]){
+        local(x,0,z,r,()=>{
+          post(iron,ink,0,.987,0,.047,1.99);
+          box(brass,gold,0,1.653,0,1.77,.462,.045);
+          meshPrint(way,0,1.651,.034,1.733,.422);
+        });
+      }
+      flush("Slavnosti na nábřeží");
+    }
+    function signpost(){
+      const names={chlum:"LOČENICE",locenice:"NESMĚŇ",nesmen:"BESEDNICE",besednice:"MALŠE"};
+      if(!names[id])return;
+      const x=39.268,z=-.235;
+      local(x,h(x,z),z,-.308,()=>{
+        post(timber,bark,0,.947,0,.079,2.428);
+        box(timber,0x624329,0,1.653,.018,2.114,.447,.113);
+        plaque(names[id],-.084,1.648,.081,1.731,.366,"#f7e3bb","#1a4036");
+        for(const s of [-1,1])box(paint,bone,.899,1.65+.062*s,.096,.178,.043,.039,0,0,-.745*s);
+        for(let j=0;j<3;j++)box(paint,j===1?0xb12118:bone,0,1.13-.068*j,.064,.148,.065,.044);
+        box(iron,slate,0,2.161,0,.281,.069,.243);
+      });
+    }
     if (id === 'malse') {
       slavie();
       flush('Slavie', p=>p.z<4.96 && p.z>-10 && p.x>24.5 && p.x<44.6);
@@ -1035,6 +1383,7 @@
       for(const z of [-5,15,29])hedge(-17.42,z,-17.42,z+5.23,5);
       church(-25,-39);
       flush('Town roofs');
+      exhibition();
     } else {
       if (id==='chlum' || id==='nesmen') {
         const hut=id==='nesmen', x=hut?-3.9:-5.4,z=hut?18.6:18.5;
@@ -1050,6 +1399,7 @@
         }
         flush(hut?'Hájovna':'Statek',p=>p.x<.11 && p.x>-11 && Math.abs(p.z-z)<4);
       }
+      signpost();
       if(id==='chlum') {
         fence(-.42,13.89,-.42,-.57,6);
         fence(-.42,23.1,-.42,29,3);
@@ -1110,8 +1460,9 @@
       }
     }
     for(const shape of shapes.values()) shape.dispose();
-    return (_time,camera) => {
-      for(const entry of occluders) entry.group.visible = !entry.hidden(camera.position);
+    return (time,camera,point) => {
+      wind.value=time;
+      for(const entry of occluders) entry.group.visible = !entry.hidden(camera.position,point);
     };
   };
 })();

@@ -4,15 +4,22 @@ window.FieldPaths = function FieldPaths(world, trunks) {
   "use strict";
   const { abs, sin, cos, hypot, min, max, PI } = Math;
   const clamp = (x,lo,hi) => min(hi,max(lo,x));
-  const xMin = (world.id==="malse" ? 347 : 24)/42;
-  const zMin = (world.id==="besednice" ? 120 : 24)/42;
-  const xMax = (world.w-24)/42, zMax = (world.h-24)/42;
+  const hall = world.id==="slavie";
+  const xMin = hall?11.3:(world.id==="malse" ? 347 : 24)/42;
+  const zMin = hall?4.55:(world.id==="besednice" ? 120 : 24)/42;
+  const xMax = hall?30.7:(world.w-24)/42, zMax = hall?27.4:(world.h-24)/42;
   const boxes = [];
   function box(x,z,w,h,angle) {
     boxes.push({x,z,w,h,c:cos(angle),s:sin(angle)});
   }
   // The Slavie facade continues beyond the north and east map edges.
-  if (world.id==="malse") box(24.65+xMax,5.16-zMax,xMax,zMax,0);
+  if (world.id==="malse") {
+    box(24.65+xMax,5.16-zMax,xMax,zMax,0);
+    // Leave the evidence stations reachable from the riverside.
+    for(const [x,z,w,h] of [[17.20,18.75,2.64,1.35],[26.45,11.86,2.58,1.25],
+      [30.10,6.70,2.64,1.10],[36.77,6.57,2.64,.70],[19.93,14.75,.28,.28],[25.56,14.75,.28,.28]])
+      box(x,z,w/2+.31,h/2+.31,0);
+  }
   for (const p of world.props || []) {
     if (p.type==="excavator" && p.active!==false) {
       // Same chassis pivot and heading as FieldMotors. Leave the boom free.

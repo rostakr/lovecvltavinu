@@ -12,7 +12,7 @@
   const screens = {
     journal:$("journalScreen"),settings:$("settingsScreen"),route:$("routeScreen"),restart:$("restartScreen"),
     title: $("titleScreen"), brief: $("briefScreen"), dig: $("digScreen"), identify: $("identifyScreen"),
-    dialog: $("dialogScreen"), fraud: $("fraudScreen"), perk: $("perkScreen"), expertise: $("expertiseScreen"), jury: $("juryScreen"), result: $("resultScreen"),
+    dialog: $("dialogScreen"), display: $("caseScreen"), fraud: $("fraudScreen"), perk: $("perkScreen"), expertise: $("expertiseScreen"), jury: $("juryScreen"), result: $("resultScreen"),
     pause: $("pauseScreen"), how: $("howScreen"), records: $("recordsScreen")
   };
 
@@ -57,7 +57,7 @@
     {
       id: "chlum", name: "Chlum", title: "Chlum po bouřce", theme: "field",
       text: "Po bouřce vyrážíš na pole za prvními kusy do sbírky. Na podobná pole jezdí i Franta; na rozdíl od tebe hledá hlavně kusy na prodej a peníze chce utratit za automaty. Radar ti pomůže odhalit kusy, které v hlíně snadno přehlédneš.",
-      why: "Ty vltavíny nehledáš kvůli penězům. Chceš sestavit co nejlepší sbírku a vybrat z ní nejzajímavější kusy pro výstavu na akci Na zelené vlně v KD Slávii.",
+      why: "Ty vltavíny nehledáš kvůli penězům. Chceš sestavit co nejlepší sbírku a vybrat z ní nejzajímavější kusy pro výstavu na akci Na zelené vlně v KD Slavii.",
       goal: "Radarem najdi a sesbírej 6 vltavínů z povrchu pole.", music: "field"
     },
     {
@@ -80,9 +80,15 @@
     },
     {
       id: "malse", name: "Malše", title: "Na zelené vlně", theme: "city",
-      text: "S certifikáty ke konkrétním vybraným kusům přicházíš podél Malše ke KD Slávii. Franta se pohybuje poblíž a před registrací je znát napětí. Dostaň sbírku i dokumentaci bezpečně ke vstupu.",
+      text: "Podél Malše přicházíš ke KD Slavie. Mezi stánky sběratelů zahlédneš Frantu. Pohlídej si složku s certifikáty a přihlas sbírku u vstupu.",
       why: "Celá výprava mířila sem. Certifikované kusy musíš zaregistrovat a dostat až do výstavní vitríny.",
       goal: "Dones certifikáty k registraci sbírky.", music: "city"
+    },
+    {
+      id: "slavie", name: "KD Slavie", title: "Velký sál", theme: "hall", music: "city",
+      text: "Mezi stoly sběratelů míříš k pódiu. Za chvíli začne přednáška a porota si ještě chce prohlédnout tvou sbírku. Tři osvětlené vitríny čekají na tebe.",
+      why: "Původ, zachování a vzácnost. Každá vitrína má jiné téma. Za vhodný kus získáš 300 bodů navíc. Až do odevzdání můžeš kameny přesouvat.",
+      goal: "Dojdi k vitrínám, vystav certifikované kusy a oslov porotu u pódia."
     }
   ];
 
@@ -213,7 +219,7 @@
     setTheme(theme) {
       const changed = this.theme !== theme;
       this.theme = theme;
-      ambience.setLevel(LEVELS.findIndex(l=>l.music===theme));
+      ambience.setLevel(theme==="city"&&state.levelIndex===5?5:LEVELS.findIndex(l=>l.music===theme));
       if (changed && this.started && this.enabled && !this.lifecyclePaused) this.playMusic(true);
     }
     fadeMusic(target,duration=420,done=null,token=this.musicToken){
@@ -458,7 +464,7 @@
     }catch{return null}
   }
   function refreshPath(){
-    const level=clamp(Number(storedJourney()?.levelIndex)||0,0,4);
+    const level=clamp(Number(storedJourney()?.levelIndex)||0,0,LEVELS.length-1);
     document.querySelectorAll(".trip button").forEach((btn,i)=>{
       btn.classList.toggle("here",level===i);
       btn.classList.toggle("past",level>i);
@@ -471,7 +477,8 @@
     routeIndex=(n+LEVELS.length)%LEVELS.length;
     const loc=LEVELS[routeIndex];
     $("locationPhoto").style.backgroundImage='url("'+art(loc.id).src+'")';
-    $("locationNo").textContent=String(routeIndex+1).padStart(2,"0")+" / 05";
+    $("locationNo").textContent=String(routeIndex+1).padStart(2,"0")+" / "+String(LEVELS.length).padStart(2,"0");
+    $("visitHall").hidden=loc.id!=="slavie";
     $("locationName").textContent=loc.name+" · "+loc.title;
     $("locationInfo").textContent=loc.goal;
     if(activeScreen!==screens.route)openAuxiliary(screens.route);
@@ -628,7 +635,10 @@
     const {ref,target}=waypoint, length=dist(player,target);
     waypoint.time+=dt;
     if(waypoint.time>(spatial()?25:9)||ref?.active===false){waypoint=null;stopPlayerMotion();return}
-    if(length<(ref?(spatial()?32:35):6)){
+    if(waypoint.seek&&length<=260+state.perks.scanner*55){
+      stopPlayerMotion();waypoint=null;lookAround();return;
+    }
+    if(length<(ref?(world.id==="slavie"||ref.station!=null?62:spatial()?32:35):6)){
       stopPlayerMotion();
       if(ref&&ref===world.rival&&ref.name==="karel"&&ref.stunTimer<=0)return;
       waypoint=null;
@@ -646,6 +656,8 @@
     if(goalComplete())return world.exit;
     const r=world.runtime;
     if(world.id==="nesmen"&&!r.permit)return world.props.find(o=>o.type==="npc");
+    if(world.id==="slavie")return world.items.filter(o=>!r.slots[o.slot]).sort((a,b)=>dist(player,a)-dist(player,b))[0];
+    if(world.id==="malse"&&r.finalePlan==="secure")return world.items.find(o=>o.station===1);
     if(world.id==="malse"&&r.certificateRecovered&&(!r.registered||r.papers>=3))return world.exit;
     const things=[...world.items.filter(o=>o.active&&
       (world.id!=="malse"||r.registered||o.special==="certificate")),...world.hotspots.filter(o=>o.active)];
@@ -692,7 +704,9 @@
     const canScan=seek&&distance<=305+state.perks.scanner*55;
     let text="";
     if(target){
-      text=target===world.exit?(world.id==="malse"?"Slávie":"Odchod"):target===world.rival?(target.stunTimer>0?"Chyť ho!":"Dostihni ho"):target.type==="npc"?target.name:target.type==="hole"?"Zahrabat":seek?(canScan?"Spusť radar":"Stopa"):target.type==="paper"?"Dokument":"Nález";
+      text=target===world.exit?(world.id==="malse"?(world.runtime.registered?"Vstup":"Registrace"):"Odchod"):target===world.rival?(target.stunTimer>0?"Chyť ho!":"Dostihni ho"):target.type==="npc"?target.name:target.type==="hole"?"Zahrabat":seek?(canScan?"Spusť radar":"Stopa"):target.type==="paper"?"Dokument":target.type==="sample"?"Vzorek":target.type==="clue"?"Stopa":target.special==="hedgehog"?"Ježkový profil":target.needsFill?"Profil":"Nález";
+      if(world.id==="slavie")text=target.label;
+      if(world.id==="malse"&&target.station!=null)text=target.post;
       if(!canScan&&distance>68)text+=" · "+Math.ceil(distance/42)+" m";
       else if(distance<=68&&nearest?.ref===target)text=actionPresentation(nearest)[1];
     }
@@ -705,7 +719,7 @@
       if(spatial())heading(expedition.yaw,navAngle);
       nav.firstElementChild.style.transform="rotate("+navAngle+"rad)";
     }
-    const verb=nearest?actionPresentation(nearest)[1]:scanCooldown>0?"Radar · "+scanCooldown.toFixed(1).replace(".",",")+" s":"Radar";
+    const verb=nearest?actionPresentation(nearest)[1]:world.id==="slavie"?"Dojít k cíli":scanCooldown>0?"Radar · "+scanCooldown.toFixed(1).replace(".",",")+" s":"Radar";
     if($("mainVerb").textContent!==verb)$("mainVerb").textContent=verb;
     $("mainAction").classList.toggle("ready",!!nearest);
   }
@@ -755,7 +769,10 @@
     const sourceSchema=Math.round(finiteNumber(data.saveSchema,0,0,SAVE_SCHEMA));
     const legacySchema=sourceSchema<SAVE_SCHEMA;
     clean.saveSchema=SAVE_SCHEMA;
-    clean.levelIndex = Math.round(finiteNumber(data.levelIndex, 0, 0, LEVELS.length - 1));
+    // Only a current save can refer to the hall. Older, out-of-range values
+    // must pass through the certificate check at the river first.
+    const enteredHall=!legacySchema&&Number(data.levelIndex)===5&&data.expertiseCompleted===true;
+    clean.levelIndex=enteredHall?5:Math.round(finiteNumber(data.levelIndex,0,0,4));
     clean.score = Math.round(finiteNumber(data.score, 0, 0, 1000000000));
     const usedStoneIds=new Set();
     clean.stones = data.stones.map((stone,index)=>{
@@ -767,6 +784,8 @@
       normalized.id=uniqueId;usedStoneIds.add(uniqueId);
       return normalized;
     }).filter(Boolean).slice(0, 250);
+    clean.ending=["secured","caught","escaped"].includes(data.ending)?data.ending:"";
+    if(clean.levelIndex===5)clean.exhibition=validSlots(data.exhibition,clean.stones);
     clean.heat = finiteNumber(data.heat, 0, 0, 100);
     clean.combo = Math.round(finiteNumber(data.combo, 1, 1, 6));
     clean.comboTimer = finiteNumber(data.comboTimer, 0, 0, 60);
@@ -852,6 +871,7 @@
   const FOCUSABLE='button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
   function save() {
+    if(state.trial||mode==="result")return;
     const payload={version:APP_VERSION,state,world:world?JSON.parse(JSON.stringify(world)):null,player:{x:player.x,y:player.y,angle:player.angle,facing:player.facing,pose:player.pose}};
     storage.set(SAVE_KEY, JSON.stringify(payload)); refreshContinue();
   }
@@ -905,6 +925,12 @@
         for(const p of world.patrols)if(Drivers.tracked(p))Drivers.configure(p);
         const saved=envelope.player||{};
         player={...player,x:finiteNumber(saved.x,player.x,0,world.w),y:finiteNumber(saved.y,player.y,0,world.h),angle:finiteNumber(saved.angle,0,-Math.PI,Math.PI),facing:saved.facing<0?-1:1,pose:["front","back","side"].includes(saved.pose)?saved.pose:"front"};
+        if(world.id==="slavie"){
+          const slots=validSlots(world.runtime.slots,state.stones),pos={x:player.x,y:player.y};
+          generateLevel(5);
+          world.runtime.slots=slots;
+          if(!blocked(pos.x,pos.y))Object.assign(player,pos);
+        }
         restoredWorld=true; buildTerrainCache(world); findNearest();
       }
       audio.setEnabled(state.sound!==false,{resume:false});syncSoundButton();
@@ -1040,6 +1066,7 @@
     if(level.id==="nesmen") generateNesmen();
     if(level.id==="besednice") generateBesednice();
     if(level.id==="malse") generateMalse();
+    if(level.id==="slavie") generateSlavie();
     for(const p of world.patrols)if(Drivers.tracked(p))Drivers.configure(p);
     buildTerrainCache(world);
     if(prefs.space)player.angle=-Math.PI/2;
@@ -1051,7 +1078,7 @@
   function buildTerrainCache(nextWorld){
     if(nextWorld&&!nextWorld.referenceScene&&bitmapReady(art(nextWorld.id))){terrainCache={key:nextWorld.id,canvas:null,scale:1,generated:terrainCache.generated};return;}
     const previousCount=terrainCache.generated||0;
-    if(!nextWorld||nextWorld.theme==="city"){terrainCache={key:"",canvas:null,scale:1,generated:previousCount};return;}
+    if(!nextWorld||nextWorld.id==="slavie"||nextWorld.theme==="city"){terrainCache={key:"",canvas:null,scale:1,generated:previousCount};return;}
     const scale=Math.max(1,Math.min(viewport.dpr||1,1.5));
     const key=`${nextWorld.id}:${nextWorld.w}x${nextWorld.h}@${scale.toFixed(2)}`;
     if(terrainCache.key===key&&terrainCache.canvas)return;
@@ -1136,6 +1163,84 @@
     world.exit={x:1650,y:150,r:54,label:"Výjezd k Malši"};
   }
 
+  const displays=[
+    {x:15,z:18,name:"Původ",hint:"Dolož místo nálezu.",fits:s=>s.documented},
+    {x:26.5,z:15,name:"Zachování",hint:"Vyber kámen se stavem alespoň 75 ze 100.",fits:s=>s.quality>=75},
+    {x:19,z:10,name:"Vzácnost",hint:"Vystav vzácný vltavín nebo ježka.",fits:s=>["rare","hedgehog"].includes(s.rarity)}
+  ];
+  function trialCollection(){
+    state=freshState();state.sound=prefs.sound;state.trial=true;state.expertiseCompleted=true;
+    state.stones=[
+      ["Chlum","Kapka po dešti","good",3.42,71,true],
+      ["Ločenice","Olivový střep","common",2.83,96,false],
+      ["Nesměň","Zelený srpek","rare",5.21,86,true],
+      ["Besednice","Ježek","hedgehog",4.92,91,true],
+      ["Chlum","Zploštělý disk","common",6.12,59,false]
+    ].map(([locality,name,rarity,weight,quality,documented],i)=>
+      normalizeStone({id:"ukazka-"+i,locality,name,rarity,weight,quality,documented,certified:true},i));
+    world=null;restoredWorld=false;
+  }
+  function visitHall(){
+    trialCollection();showBrief(5);
+    $("briefKicker").textContent="KD SLAVIE  ·  UKÁZKOVÁ SBÍRKA";
+    $("briefWhy").textContent="Vyzkoušej si výstavu s pěti zapůjčenými kameny. Rozehraná výprava i žebříček zůstanou beze změny.";
+  }
+  function validSlots(slots,stones){
+    const available=new Set(certifiedStoneIds(stones));
+    return displays.map((_,i)=>available.delete(slots?.[i])?slots[i]:null);
+  }
+  function generateSlavie(){
+    player.x=21*42;player.y=24*42;
+    world.runtime={slots:[null,null,null]};
+    displays.forEach(({x,z,name},slot)=>{
+      addItem("case",x*42,z*42,{label:"0"+(slot+1)+" · "+name,slot});
+      world.obstacles.push({x:x*42,y:z*42,w:38,h:38});
+    });
+    world.exit={x:882,y:231,r:88,label:"Porota"};
+    world.obstacles.push({x:882,y:230,w:183,h:24});
+  }
+  const caseTarget=()=>Math.min(3,certifiedStoneIds().length);
+  function closeCase(){
+    mode="playing";showOnly(null);setPlaying(true);findNearest();updateHUD(true);
+  }
+  function openCase(item){
+    stopPlayerMotion();applyHumanoidDirection(player,item.x-player.x,item.y-player.y);
+    mode="display";setPlaying(false);
+    const i=item.slot, display=displays[i], slots=world.runtime.slots;
+    $("caseKicker").textContent="KD SLAVIE   /   VITRÍNA 0"+(i+1);
+    $("caseTitle").textContent=display.name;
+    $("caseHint").textContent=display.hint+" Za splnění získáš 300 bodů navíc.";
+    $("takeStone").hidden=!slots[i];
+    function put(id){
+      const other=id?slots.indexOf(id):-1;
+      if(other>=0)slots[other]=slots[i];
+      slots[i]=id;
+      audio.sfx("paper");closeCase();save();
+      toast(!id?"Kámen je zpět ve sbírce":goalComplete()?"Expozice je připravená. Přejdi k porotě.":levelGoal(),"good",1800);
+    }
+    $("takeStone").onclick=()=>put(null);
+    const list=$("caseList");list.replaceChildren();
+    for(const s of state.stones.filter(s=>s.certified)){
+      const at=slots.indexOf(s.id),b=document.createElement("button");
+      b.type="button";b.dataset.stoneId=s.id;b.className="stone-card";
+      b.setAttribute("aria-pressed",String(at===i));
+      const info=at===i?"Vystaveno":at!==-1?(slots[i]?"Vyměnit s vitrínou ":"Přesunout z vitríny ")+"0"+(at+1):"Vystavit";
+      b.innerHTML=specimenHTML(s)+"<div><strong>"+escapeHtml(s.name)+" · "+escapeHtml(s.locality)+"</strong><small>Stav "+s.quality+" / 100 · "+(s.documented?"doložený původ":"bez dokladu")+" · "+s.weight.toFixed(2).replace(".",",")+" g</small></div><b>"+info+(display.fits(s)?"<em>+300</em>":"")+"</b>";
+      b.onclick=()=>put(s.id);list.append(b);
+    }
+    showOnly(screens.display);
+  }
+  function chosenStones(){
+    return Array.from(jurySelection,id=>state.stones.find(s=>s.id===id)).filter(Boolean);
+  }
+  function exhibitBonus(){
+    return (state.exhibition||[]).reduce((total,id,i)=>{
+      const s=state.stones.find(stone=>stone.id===id&&stone.certified);
+      return total+(s&&displays[i].fits(s)?300:0);
+    },0);
+  }
+
+  const posts=["Lupa","Fotoarchiv","Kniha nálezů"];
   function generateMalse(){
     const certificateStoneIds=certifiedStoneIds();
     world.runtime={certificateRecovered:false,certificateStoneIds:[...certificateStoneIds],recoveredCertificateStoneIds:[],papers:0,registered:false,fraudResolved:false,fraudAttempts:0,bossStarted:false,bossHits:0,bossDefeated:false,dossierRecovered:false,frantaEscaped:false,arrivalIncidentSeen:false,arrivalIncidentActive:false,arrivalIncidentTimer:0};player.x=720;player.y=1060;
@@ -1147,9 +1252,9 @@
     addProp("bridge",330,520,{scale:1}); addProp("slavie",1460,235,{scale:1.26}); addProp("sign",780,1000,{text:"Zátkovo nábřeží"});
     addProp("plaza",1440,400,{scale:1.0});
     addItem("paper",880,1030,{hidden:true,special:"certificate",label:"složka s certifikáty pravosti",stoneIds:[...certificateStoneIds]});
-    [[760,860],[1040,560],[1280,360]].forEach((p,i)=>addItem("paper",p[0],p[1],{label:["detail povrchu vzorku","fotografie údajného nálezu","záznam původu a času nálezu"][i]}));
+    [[760,860],[1040,560],[1280,360]].forEach((p,i)=>addItem("paper",p[0],p[1],{station:i,post:posts[i],label:["detail povrchu vzorku","fotografie údajného nálezu","záznam původu a času nálezu"][i]}));
     addPatrol("car",[{x:998,y:1080}],{angle:-Math.PI/2,speed:190,vision:0,scale:1.7,visualScale:1.25,variant:0});
-    world.exit={x:1450,y:250,r:66,label:"KD Slávie"};
+    world.exit={x:1450,y:250,r:66,label:"KD Slavie"};
   }
 
   function generateBesedniceReference(){
@@ -1262,13 +1367,18 @@
   }
   function showBrief(index){
     state.levelIndex=index;mode="brief";app.style.setProperty("--place-art",'url("'+art(LEVELS[index].id).src+'")');setPlaying(false);const l=LEVELS[index];audio.setTheme(l.music);
-    $("briefKicker").textContent=`LOKALITA ${index+1} / ${LEVELS.length}`;$("briefTitle").textContent=l.title;$("briefText").textContent=l.text;$("briefGoal").textContent=l.goal;const whyEl=$("briefWhy"); if(whyEl) whyEl.textContent=l.why||"Posil sbírku a pokračuj směrem do KD Slávie na akci Na zelené vlně.";
+    $("briefKicker").textContent=`LOKALITA ${index+1} / ${LEVELS.length}`;$("briefTitle").textContent=l.title;$("briefText").textContent=l.text;$("briefGoal").textContent=l.goal;const whyEl=$("briefWhy"); if(whyEl) whyEl.textContent=l.why||"Posil sbírku a pokračuj směrem do KD Slavie na akci Na zelené vlně.";
     showOnly(screens.brief);
   }
   function normalizeMalseWorld(){
     if(!world||world.id!=="malse")return;
     const r=world.runtime||(world.runtime={});
     r.papers=Math.round(finiteNumber(r.papers,0,0,3));
+    for(const item of world.items.filter(o=>o.type==="paper"&&o.special!=="certificate")){
+      item.station=item.x<900?0:item.x<1200?1:2;
+      item.post=posts[item.station];
+    }
+    if(r.finalePlan==="secure"&&!r.bossDefeated)prepareCopy();
     if(typeof r.arrivalIncidentSeen!=="boolean")r.arrivalIncidentSeen=Boolean(r.certificateRecovered||r.registered||r.papers>0||r.bossStarted||r.bossDefeated);
     if(typeof r.arrivalIncidentActive!=="boolean")r.arrivalIncidentActive=false;
     r.arrivalIncidentTimer=finiteNumber(r.arrivalIncidentTimer,0,0,2);
@@ -1309,7 +1419,7 @@
           y:finiteNumber(world.rival?.y,clamp(player.y-100,100,1120),100,1120)
         }
       : null;
-    const interruptedFranta=world?.id==="malse"&&world.runtime?.fraudResolved&&!world.runtime?.bossDefeated&&!(world.rival?.active&&world.rival.name==="franta");
+    const interruptedFranta=world?.id==="malse"&&world.runtime?.fraudResolved&&world.runtime.finalePlan!=="secure"&&!world.runtime?.bossDefeated&&!(world.rival?.active&&world.rival.name==="franta");
     if(prefs.space&&!failedGL)$("stageWait").hidden=false;
     restoredWorld=false;mode="playing";followPlayer(0);showOnly(null);setPlaying(true);audio.start();
     if(interruptedKarel){
@@ -1362,15 +1472,17 @@
 
   function levelGoal(){
     const r=world.runtime;
+    if(world.id==="slavie")return goalComplete()?"Představ sbírku porotě":"Obsazené vitríny "+r.slots.filter(Boolean).length+" / "+caseTarget();
     if(world.id==="chlum")return `Sběr z povrchu ${r.collected}/6`;
     if(world.id==="locenice")return `Správně ${r.correct}/5 · pravé ${r.real}/3`;
     if(world.id==="nesmen")return r.permit?`Profily ${r.dug}/3 · zahrabáno ${r.filled}/3`:`Získej souhlas lesníka`;
     if(world.id==="besednice")return r.bossStarted?(r.bossDefeated?"Ježek je v bezpečí":"Získej ježka zpět"):r.clues<3?`Stopy ${r.clues}/3`:`Vykopej ježkový profil`;
-    if(world.id==="malse"){if(!r.certificateRecovered)return "Najdi složku s certifikáty";if(!r.registered)return "Zaregistruj certifikované kusy u vstupu";if(r.papers<3)return `Indicie ${r.papers}/3`;if(!r.fraudResolved)return "Prověř Frantův vzorek u vstupu";if(!r.bossDefeated)return "Dostihni Frantu a vezmi kontrolní podklady zpět";return r.dossierRecovered?"Vstup do výstavního sálu":"Vstup do sálu · kopie podkladů zajištěna";}
+    if(world.id==="malse"){if(!r.certificateRecovered)return "Najdi složku s certifikáty";if(!r.registered)return "Zaregistruj certifikované kusy u vstupu";if(r.papers<3)return `Indicie ${r.papers}/3`;if(!r.fraudResolved)return "Prověř Frantův vzorek u vstupu";if(!r.bossDefeated&&r.finalePlan==="secure")return "Zajisti kopii ve fotoarchivu";if(!r.bossDefeated)return "Dostihni Frantu a vezmi kontrolní podklady zpět";return r.dossierRecovered?"Vstup do výstavního sálu":"Vstup do sálu · kopie podkladů zajištěna";}
     return "Výprava";
   }
   function goalComplete(){
     const r=world.runtime;
+    if(world.id==="slavie")return r.slots.filter(Boolean).length>=caseTarget();
     if(world.id==="chlum")return r.collected>=6;
     if(world.id==="locenice")return r.correct>=5&&r.real>=3;
     if(world.id==="nesmen")return r.permit&&r.dug>=3&&r.filled>=3;
@@ -1382,6 +1494,7 @@
   function updateHUD(force=false){
     if(!world)return;
     const now=performance.now();if(!force&&now<hudNextUpdate)return;hudNextUpdate=now+100;
+    app.classList.toggle("inside-hall",world.id==="slavie");
     ui.missionNumber.textContent=state.levelIndex+1;ui.place.textContent=LEVELS[state.levelIndex].name.toUpperCase();ui.objective.textContent=levelGoal();
     ui.bag.textContent=state.stones.length;ui.heat.style.width=`${clamp(state.heat,0,100)}%`;
     ui.heatPill?.classList.toggle("detected",dangerActive);
@@ -1402,6 +1515,7 @@
 
   function playerSpeed(){return 185*(1+state.perks.boots*.12);}
   function blocked(x,y){
+    if(world.id==="slavie"&&(x<11.3*42||x>30.7*42||y<4.55*42||y>27.4*42))return true;
     if(spatial()&&expedition.blocked(x,y,player))return true;
     if(world.patrols.some(p=>Drivers.blocks(p,player,x,y)))return true;
     if(world.id==="malse"&&x<347&&x<player.x)return true;
@@ -1482,6 +1596,9 @@
   }
 
   function lookAround(){
+    if(world.id==="slavie"){
+      const ref=waypointTarget();waypoint={ref,target:ref,time:0};return;
+    }
     if(scanCooldown>0){toast(`Radar bude připraven za ${scanCooldown.toFixed(1).replace(".",",")} s`,"",700);return;}
     const radius=305+state.perks.scanner*55;
     // Radar should keep the search flowing: a short base cooldown prevents spam,
@@ -1528,7 +1645,12 @@
     $("fraudFeedback").className="fraud-feedback";
     showOnly(screens.fraud);
   }
-  function resolveFraudReview(isFraud){
+  function prepareCopy(){
+    const archive=world.items.find(o=>o.station===1);
+    if(archive){archive.active=true;archive.hidden=false;}
+    else addItem("paper",1040,560,{station:1,post:posts[1],label:"kopie podkladů"});
+  }
+  function resolveFraudReview(isFraud,secure=false){
     if(mode!=="fraud"||!world||world.id!=="malse")return;
     const r=world.runtime;
     if(!isFraud){
@@ -1537,7 +1659,12 @@
       $("fraudFeedback").className="fraud-feedback bad";audio.sfx("bad");save();return;
     }
     r.fraudResolved=true;state.stats.fraud=1;state.score+=650;
-    mode="playing";showOnly(null);setPlaying(true);startRival("franta",1260,430);updateHUD(true);save();
+    mode="playing";showOnly(null);setPlaying(true);
+    if(secure){
+      r.finalePlan="secure";prepareCopy();
+      toast("Vrať se k fotografovi pro záložní kopii.","rare",2100);
+    }else startRival("franta",1260,430);
+    updateHUD(true);save();
   }
 
   function configureDigScreen(kind,target){
@@ -1664,6 +1791,7 @@
   function breakCombo(){state.combo=1;state.comboTimer=0;}
 
   function interactItem(item){
+    if(item.type==="case"){openCase(item);return;}
     if(!item.active)return;
     if(item.type==="stone"||item.type==="clue"||item.type==="paper"){
       stopPlayerMotion();
@@ -1697,10 +1825,15 @@
         toast("Složku s certifikáty máš zpět. Teď můžeš zaregistrovat sbírku.","rare",2200);updateHUD(true);save();return;
       }
       if(world.id==="malse"&&!world.runtime.registered){toast("Nejdřív zaregistruj sbírku u vstupu","bad",1500);return;}
+      if(world.runtime.finalePlan==="secure"&&item.station===1){
+        item.active=false;world.runtime.dossierRecovered=true;world.runtime.bossDefeated=true;
+        state.stats.dossier=1;audio.sfx("paper");
+        toast("Kopie je u pořadatelů. Můžeš vstoupit do sálu.","good",2100);updateHUD(true);save();return;
+      }
       item.active=false;world.runtime.papers++;audio.sfx("paper");boostCombo();
       const clues=["Povrch: na dvou místech se opakuje stejný reliéf.","Fotografie: tvar na snímku neodpovídá předloženému vzorku.","Záznam: čas nálezu nesedí s údaji z lokality."];
-      toast(world.id==="malse"?(clues[world.runtime.papers-1]||`Prověřeno: ${item.label}`):`Nalezena: ${item.label}`,"good",1900);
-      if(world.id==="malse"&&world.runtime.papers>=3)toast("Máš všechny indicie. Vrať se ke vstupu a prověř Frantův vzorek.","rare",2200);
+      toast(world.id==="malse"?(clues[item.station]||`Prověřeno: ${item.label}`):`Nalezena: ${item.label}`,"good",1900);
+      if(world.id==="malse"&&world.runtime.papers>=3)toast(clues[item.station]+" Vrať se ke vstupu.","rare",3200);
       save();return;
     }
   }
@@ -1782,6 +1915,7 @@
       }
       if(r.papers<3){toast(levelGoal(),"bad");return;}
       if(!r.fraudResolved){openFraudReview();return;}
+      if(!r.bossDefeated&&r.finalePlan==="secure"){toast(levelGoal(),"rare");return;}
       if(!r.bossDefeated){toast("Franta utíká s kontrolními podklady. Dostihni ho a použij akci.","bad",1600);return;}
     }
     if(!goalComplete()){toast(levelGoal(),"bad");return;}
@@ -1791,7 +1925,14 @@
     mode="transition";setPlaying(false);
     if(!state.pendingTransition){
       state.score+=700+state.combo*120;
-      state.pendingTransition=state.levelIndex>=LEVELS.length-1?"jury":state.levelIndex===3?"expertise":"perk";
+      if(world.id==="malse"){
+        state.ending=world.runtime.finalePlan==="secure"?"secured":world.runtime.frantaEscaped?"escaped":"caught";
+        if(certifiedStoneIds().length){
+          world=null;restoredWorld=false;showBrief(5);save();return;
+        }
+      }
+      if(world.id==="slavie")state.exhibition=[...world.runtime.slots];
+      state.pendingTransition=state.levelIndex>=4?"jury":state.levelIndex===3?"expertise":"perk";
       save();
     }
     if(state.pendingTransition==="jury"){showJury();return;}
@@ -1839,7 +1980,7 @@
     $("expertiseText").textContent=limit===0
       ?"V uložené výpravě nejsou žádné kameny. Hru můžeš dokončit bez soutěžní vitríny, aby se starý nebo poškozený save nezablokoval."
       :ordered.length>5
-        ?"Odborník může před cestou do Slávie certifikovat jeden až pět konkrétních kusů. Vyber kandidáty; jejich doložený původ zůstává samostatně hodnocený porotou."
+        ?"Odborník může před cestou do Slavie certifikovat jeden až pět konkrétních kusů. Vyber kandidáty; jejich doložený původ zůstává samostatně hodnocený porotou."
         :limit===1
           ?"Odborník posoudí tvůj jediný kus a vystaví k němu konkrétní certifikát. Doložený původ je samostatná vlastnost."
           :`Odborník může certifikovat všech ${limit} dostupných kusů. Kterýkoli můžeš z výběru vyřadit, ale pro soutěž musí zůstat alespoň jeden. Doložený původ je samostatná vlastnost.`;
@@ -1875,13 +2016,26 @@
     const eligible=state.stones.filter(stone=>stone.certified);
     const target=Math.min(3,eligible.length);
     $("juryTitle").textContent=target===3?"Vyber tři certifikované kameny do vitríny":target===2?"Vyber dva certifikované kameny do vitríny":target===1?"Vyber certifikovaný kámen do vitríny":"Prázdná vitrína";
-    [...eligible].sort((a,b)=>b.quality-a.quality||Number(b.documented)-Number(a.documented)||b.value-a.value).forEach(s=>{
+    const locked=state.levelIndex===5&&target>0&&state.exhibition?.filter(Boolean).length===target;
+    if(locked)jurySelection=new Set(state.exhibition.filter(Boolean));
+    const ordered=locked?chosenStones():[...eligible].sort((a,b)=>b.quality-a.quality||Number(b.documented)-Number(a.documented)||b.value-a.value);
+    ordered.forEach(s=>{
       const b=document.createElement("button");b.type="button";b.className="stone-card";
+      b.dataset.stoneId=s.id;
+      if(locked){b.disabled=true;b.classList.add("selected");}
       b.innerHTML=`${specimenHTML(s)}<div><strong>${escapeHtml(s.name)}</strong><small>${stoneMeta(s,{includeCertificate:true})}</small></div>`;
-      b.addEventListener("click",()=>{if(jurySelection.has(s.id)){jurySelection.delete(s.id);b.classList.remove("selected");}else if(jurySelection.size<target){jurySelection.add(s.id);b.classList.add("selected");}$("juryCount").textContent=`${jurySelection.size} / ${target}`;$("juryButton").disabled=target>0&&jurySelection.size!==target;});list.append(b);
+      b.addEventListener("click",()=>{if(jurySelection.has(s.id)){jurySelection.delete(s.id);b.classList.remove("selected");}else if(jurySelection.size<target){jurySelection.add(s.id);b.classList.add("selected");}$("juryCount").textContent=`${jurySelection.size} / ${target}`;$("juryButton").disabled=target>0&&jurySelection.size!==target;window.Showcase?.preview(chosenStones(),target);});list.append(b);
     });
     $("juryDescription").textContent=target?`Vyber ${target===1?"jeden kámen":target===2?"dva kameny":"tři kameny"} z certifikovaných kusů. Porota hodnotí stav, doložený původ a pestrost lokalit; samotná hmotnost body nepřidává.`:"V tomto save není žádný certifikovaný kámen. Výpravu lze dokončit mimo soutěž, ale vitrína zůstane prázdná.";
-    $("juryCount").textContent=`0 / ${target}`;$("juryButton").disabled=target>0;$("juryButton").textContent=target?"POSTAVIT VITRÍNU":"PŘEDSTOUPIT PŘED POROTU";showOnly(screens.jury);
+    $("juryCount").textContent=`0 / ${target}`;$("juryButton").disabled=target>0;$("juryButton").textContent=target?"POSTAVIT VITRÍNU":"PŘEDSTOUPIT PŘED POROTU";
+    if(locked){
+      $("juryTitle").textContent="Tvoje expozice";
+      $("juryDescription").textContent="Porota posoudí vystavené kusy, pestrost lokalit i to, jak ses choval při hledání.";
+      $("juryCount").textContent=target+" / "+target;
+      $("juryButton").disabled=false;$("juryButton").textContent="PŘEDAT POROTĚ";
+    }
+    window.Showcase?.preview(chosenStones(),target,{locked,bonus:exhibitBonus()});
+    showOnly(screens.jury);
   }
   function submitJury(){
     if(mode!=="jury")return;
@@ -1894,7 +2048,7 @@
     setTimeout(()=>{if(mode==="jury")judge();},900);
   }
   function judge(){
-    const chosen=state.stones.filter(s=>jurySelection.has(s.id));
+    const chosen=chosenStones(),bonus=exhibitBonus(),ending=state.ending||"";
     const quality=chosen.reduce((sum,s)=>sum+s.quality*28,0);
     const provenance=chosen.filter(s=>s.documented).length*950;
     const diversity=new Set(chosen.map(s=>s.locality)).size*700;
@@ -1902,13 +2056,16 @@
     const stewardship=Math.max(0,1800-state.caught*180)+(state.stats.filled||0)*220;
     const finale=(state.stats.fraud||0)*900+(state.stats.dossier||0)*650;
     const journey=Math.min(state.score,7000)*.22;
-    const jury=Math.round(1200+quality+provenance+diversity+rarity+stewardship+finale+journey);
-    let title="Výprava dokončena",text="Došel jsi až do Slávie a výpravu dokončil. Porota ocenila doložený původ a férový průběh, ale vitrína tentokrát na hlavní ocenění nestačila.";
+    const jury=Math.round(1200+quality+provenance+diversity+rarity+stewardship+finale+journey+bonus);
+    let title="Výprava dokončena",text="Došel jsi až do Slavie a výpravu dokončil. Porota ocenila doložený původ a férový průběh, ale vitrína tentokrát na hlavní ocenění nestačila.";
     if(jury>=JURY_MAIN_PRIZE_SCORE){title="Hlavní cena poroty";text="Porota ocenila kvalitu sbírky, její pestrost i způsob, jakým ses k nejlepším kusům během výpravy dostal.";}
     else if(jury>=JURY_RECOGNITION_SCORE){title="Výstavní uznání";text="Sbírka zaujala stavem, doloženým původem a pestrostí lokalit. Hmotnost sama o sobě o výsledku nerozhodla.";}
-    state.score=jury;addRecord(jury,title);storage.set("lovecLastExhibit",JSON.stringify(state.stones));storage.remove(SAVE_KEY);audio.sfx("win");
+    state.score=jury;if(!state.trial){addRecord(jury,title);storage.set("lovecLastExhibit",JSON.stringify(state.stones));storage.remove(SAVE_KEY);}audio.sfx("win");
     $("resultTitle").textContent=title;$("resultScore").textContent=jury.toLocaleString("cs-CZ");$("resultText").textContent=text;
-    $("resultStats").innerHTML=`<div><span>STAV</span><strong>${Math.round(quality)}</strong></div><div><span>PŮVOD</span><strong>${Math.round(provenance)}</strong></div><div><span>PESTROST</span><strong>${Math.round(diversity)}</strong></div><div><span>FÉROVOST</span><strong>${Math.round(stewardship+finale)}</strong></div>`;mode="result";showOnly(screens.result);
+    $("resultStats").innerHTML=`<div><span>STAV</span><strong>${Math.round(quality)}</strong></div><div><span>PŮVOD</span><strong>${Math.round(provenance)}</strong></div><div><span>PESTROST</span><strong>${Math.round(diversity)}</strong></div><div><span>FÉROVOST</span><strong>${Math.round(stewardship+finale)}</strong></div>`;mode="result";
+    window.Showcase?.result(chosen,state,{quality,provenance,diversity,rarity,stewardship,finale,journey,jury,ending,bonus});
+    if(state.trial)$("resultTitle").textContent="Ukázková výstava";
+    showOnly(screens.result);
   }
 
   function caught(reason){
@@ -2107,9 +2264,10 @@
   };
 
   function actionPresentation(target){
+    if(world.id==="slavie")return target.kind==="exit"?["✧","POROTA"]:["◇",world.runtime.slots[target.ref.slot]?"UPRAVIT":"VYSTAVIT"];
     let presentation=ACTION_PRESENTATIONS[target.kind]||["◎","AKCE"];
     if(target.kind==="item"&&world.id==="malse"&&target.ref.type==="paper"){
-      presentation=target.ref.special==="certificate"?["▣","VZÍT SLOŽKU"]:["◎","PROVĚŘIT"];
+      presentation=world.runtime.finalePlan==="secure"?["▣","KOPÍROVAT"]:target.ref.special==="certificate"?["▣","VZÍT SLOŽKU"]:["◎","PROVĚŘIT"];
     }else if(target.kind==="rival"&&target.ref.name==="franta"){
       presentation=["✋","ZASTAVIT"];
     }else if(target.kind==="exit"&&world.id==="malse"){
@@ -2117,6 +2275,7 @@
       else if(!world.runtime.registered)presentation=["▣","REGISTROVAT"];
       else if(world.runtime.papers<3)presentation=["◎","INDICIE"];
       else if(!world.runtime.fraudResolved)presentation=["◉","KONTROLA"];
+      else if(world.runtime.finalePlan==="secure"&&!world.runtime.bossDefeated)presentation=["◎","FOTOARCHIV"];
       else presentation=["→","VSTOUPIT"];
     }
     return presentation;
@@ -2125,6 +2284,11 @@
   function updateActionPrompt(){
     const actionButton=$("actionButton");
     if(!nearest){
+      if(world.id==="slavie"){
+        ui.actionIcon.textContent="➜";ui.actionText.textContent="DOJÍT";
+        actionButton.classList.remove("ready","boss-ready");actionButton.setAttribute("aria-label","Dojít k cíli");
+        hideHint();return;
+      }
       const cooldown=Math.ceil(scanCooldown);
       ui.actionIcon.textContent="◉";
       ui.actionText.textContent=scanCooldown>0?`${cooldown}`:"RADAR";
@@ -2155,7 +2319,7 @@
     };
     for(const p of world.props)if(p.type==="npc"&&!p.used)check("npc",p,p.x,p.y,p.quest&&!world.runtime.permit?96:68);
     for(const h of world.hotspots)if(h.active&&h.revealed)check("hotspot",h,h.x,h.y);
-    for(const i of world.items)if(i.active&&!i.hidden)check(i.type==="hole"?"hole":"item",i,i.x,i.y,i.type==="hole"?98:68);
+    for(const i of world.items)if(i.active&&!i.hidden&&(i.station==null||world.runtime.registered))check(i.type==="hole"?"hole":"item",i,i.x,i.y,i.type==="hole"?98:i.type==="case"?78:68);
     if(world.rival?.active)check("rival",world.rival,world.rival.x,world.rival.y,world.rival.name==="franta"?140:world.rival.stunTimer>0?92:66);
     if(world.exit&&!world.rival?.active)check("exit",world.exit,world.exit.x,world.exit.y,88);
     updateActionPrompt();
@@ -2248,6 +2412,7 @@
         break;
       }
       case "item":
+        if(o.station!=null&&!world.runtime.registered)break;
         if(o.type==="hole"){drawItem(o);fieldLabel("Zahrabat",x,y-55);break}
         if(o.type==="stone"||o.type==="sample"){
           const v=o.type==="sample"?sampleIndex(o.sample):[0,2,1,4][o.visualVariant%4]||0;
@@ -2262,7 +2427,7 @@
           ctx.moveTo(-8,0);ctx.lineTo(-1,-1);ctx.lineTo(0,-11);ctx.lineTo(1,-1);ctx.lineTo(8,0);ctx.lineTo(1,1);ctx.lineTo(0,11);ctx.lineTo(-1,1);ctx.fill();ctx.restore();
         }else{
           fieldRing(x,y,29,"#ffda84");
-          fieldLabel(o.type==="clue"?"Stopa":o.special==="certificate"?"Certifikáty":"Indicie",x,y-38,"#ffdf98");
+          fieldLabel(o.type==="clue"?"Stopa":o.special==="certificate"?"Certifikáty":o.post||"Indicie",x,y-38,"#ffdf98");
         }
         break;
       case "hotspot":
@@ -2276,6 +2441,47 @@
     fieldLabel(o.label,o.x,o.y-55,"#e5ff86");
   }
   let filmTime=0;
+  function drawHallMap(){
+    ctx.fillStyle="#151813";ctx.fillRect(0,0,viewport.w,viewport.h);
+    ctx.save();ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);
+    // In the fallback view a parquet block represents a square metre.
+    for(let i=10;i<32;i++)for(let j=4;j<28;j++){
+      ctx.fillStyle=["#c7945e","#ce9a60","#be8c59","#d0a063"][(i*9+j*3)%4];
+      ctx.fillRect(i*42,j*42,42,42);
+      ctx.fillStyle="#59361d28";
+      for(let k=0;k<42;k+=7){
+        if((i+j)%2)ctx.fillRect(i*42+k,j*42,1,42);
+        else ctx.fillRect(i*42,j*42+k,42,1);
+      }
+    }
+    ctx.fillStyle="#d2ad64";ctx.fillRect(812,210,140,965);
+    ctx.fillStyle="#154636";ctx.fillRect(816,210,132,965);
+    ctx.fillStyle="#493226";ctx.fillRect(420,60,924,130);
+    ctx.fillStyle="#103d31";ctx.fillRect(596,76,572,98);
+    ctx.fillStyle="#f1da98";ctx.font="italic bold 40px Georgia";ctx.textAlign="center";ctx.fillText("Na zelené vlně",882,133);
+    for(const x of [420,1297])for(let y=330;y<1100;y+=198){
+      ctx.fillStyle="#203629";ctx.fillRect(x,y,47,137);
+      ctx.fillStyle="#d8c38b";for(let j=0;j<4;j++)ctx.fillRect(x+10,y+9+j*31,27,24);
+    }
+    ctx.fillStyle="#65402a";ctx.fillRect(790,215,184,30);
+    fieldLabel("Porota",882,200,"#f7d68d");
+    for(const o of world.items){
+      const s=state.stones.find(stone=>stone.id===world.runtime.slots[o.slot]),{x,y}=o;
+      gleam(x,y,100,"#fff2b778");
+      fieldRing(x,y,38,s?"#ade786":"#ffe9b1",true);
+      ctx.fillStyle="#143629";ctx.fillRect(x-25,y-36,50,53);
+      ctx.fillStyle="#b4d7b55c";ctx.fillRect(x-24,y-49,48,42);
+      ctx.strokeStyle="#ffe6ac";ctx.strokeRect(x-24,y-49,48,42);
+      if(s&&bitmapReady(specimenSheet)){
+        const n=specimenIndex(s),a=specimenSheet.naturalWidth/3;
+        ctx.drawImage(specimenSheet,a*(n%3),a*Math.floor(n/3),a,a,x-21,y-48,42,42);
+      }
+      fieldLabel(o.label,x,y-65,s?"#dbff9b":"#fff7db");
+    }
+    if(actorsReady)fieldObject("player",player);else drawPlayer();
+    ctx.restore();drawScreenVignette();
+  }
+
   function drawExpedition(){
     const scene=art(world.id);
     if(!bitmapReady(scene)||!window.Actors||!actorsReady)return false;
@@ -2320,6 +2526,7 @@
       if(terrainCache.canvas){ctx.drawImage(terrainCache.canvas,0,0,terrainCache.canvas.width,terrainCache.canvas.height,0,0,world.w,world.h);}else{drawGround();drawGroundDetails();}
       drawWorldObjects();ctx.restore();return;
     }
+    if(world.id==="slavie"){drawHallMap();return;}
     if(drawExpedition())return;
     ctx.save();const sx=shake&&!reducedMotion?(Math.random()-.5)*shake:0,sy=shake&&!reducedMotion?(Math.random()-.5)*shake:0;ctx.translate(sx-camera.x,sy-camera.y);if(terrainCache.canvas){ctx.drawImage(terrainCache.canvas,0,0,terrainCache.canvas.width,terrainCache.canvas.height,0,0,world.w,world.h);}else{drawGround();drawGroundDetails();}drawWorldObjects();drawEffects();ctx.restore();drawScreenVignette();drawObjectiveArrow();
   }
@@ -3676,6 +3883,7 @@
         else if(activeScreen===screens.how)closeAuxiliary(screens.how);
         else if(activeScreen===screens.records)closeAuxiliary(screens.records);
         else if(activeScreen===screens.dialog)closeDialog();
+        else if(activeScreen===screens.display)closeCase();
         else if(mode==="playing"||mode==="dig")pause();
         return;
       }
@@ -3716,6 +3924,16 @@
   function showRecords(){const list=$("recordsList"),rows=getRecords();list.innerHTML="";if(!rows.length){list.innerHTML="<li><span>–</span><div>Zatím žádná dokončená výprava</div></li>";}else rows.forEach((r,i)=>{const li=document.createElement("li");li.innerHTML=`<b>${i+1}.</b><div><strong>${escapeHtml(r.title)}</strong><small>${r.stones} ${r.stones===1?"kámen":r.stones>=2&&r.stones<=4?"kameny":"kamenů"} · ${new Date(r.date).toLocaleDateString("cs-CZ")}</small></div><strong>${Number(r.score).toLocaleString("cs-CZ")}</strong>`;list.append(li);});openAuxiliary(screens.records);}
 
   function bindUI(){
+    $("visitHall").onclick=visitHall;
+    $("compassBar").onclick=()=>{
+      if(mode!=="playing"||world.runtime.arrivalIncidentActive||theftAlertShown)return;
+      const ref=waypointTarget();if(!ref)return;
+      const seek=ref.hidden||ref.needsFill&&!ref.revealed;
+      if(seek&&dist(ref,player)<=305+state.perks.scanner*55)lookAround();
+      else waypoint={ref,target:ref,time:0,seek};
+      focusElement(canvas);
+    };
+    $("leaveCase").onclick=closeCase;
     $("digPauseButton").addEventListener("click",pause);
     $("playButton").addEventListener("click",()=>storedJourney()?openAuxiliary(screens.restart):startNew());$("continueButton").addEventListener("click",continueGame);$("briefButton").addEventListener("click",enterLevel);$("expertiseButton").addEventListener("click",finishExpertise);
     const digButton=$("digButton");let digPointer=null;
@@ -3724,6 +3942,7 @@
     const releaseDigButton=event=>{if(event.pointerId!==digPointer)return;const active=digPointer;digPointer=null;releasePointer(digButton,active);digButton.classList.remove("pressed");if(event.type==="pointerup")digRelease();else if(digKind==="fill"){digHolding=false;digMarker=.06;}};
     digButton.addEventListener("pointerup",releaseDigButton);digButton.addEventListener("pointercancel",releaseDigButton);digButton.addEventListener("lostpointercapture",event=>{if(event.pointerId===digPointer){digPointer=null;digButton.classList.remove("pressed");if(digKind==="fill"){digHolding=false;digMarker=.06;}}});
     digButton.addEventListener("click",event=>{if(event.detail===0&&digKind==="dig")digAttempt();});$("realButton").addEventListener("click",()=>resolveSample(true));$("glassButton").addEventListener("click",()=>resolveSample(false));$("dialogButton").addEventListener("click",closeDialog);
+    $("secureEvidence").onclick=()=>resolveFraudReview(true,true);
     $("fraudButton").addEventListener("click",()=>resolveFraudReview(true));$("fraudWrongButton").addEventListener("click",()=>resolveFraudReview(false));
     $("juryButton").addEventListener("click",submitJury);$("againButton").addEventListener("click",()=>{state=freshState();state.sound=prefs.sound;world=null;mode="menu";audio.setTheme("menu");audio.resumeAll();showOnly(screens.title);refreshContinue();});
     $("pauseButton").addEventListener("click",pause);$("resumeButton").addEventListener("click",resume);$("menuButton").addEventListener("click",toMenu);
@@ -3735,12 +3954,13 @@
   function boot(){
     resize();setupControls();bindUI();migrateLegacySave();bindFieldUI();refreshContinue();syncSoundButton();showOnly(screens.title,{capture:false,focus:false});
     const params=new URLSearchParams(location.search);
-    if(params.has("new"))startNew();
+    if(params.has("slavie"))visitHall();
+    else if(params.has("new"))startNew();
     else if(params.has("help"))openAuxiliary(screens.how);
     if(params.has("debug")){
       window.__lovecDebug={
         space(){return spatial()?expedition.info():{active:false,failedGL}},
-        startLevel(index=0){state=freshState();state.levelIndex=clamp(index,0,LEVELS.length-1);if(state.levelIndex===4)state.expertiseCompleted=true;generateLevel(state.levelIndex);mode="playing";showOnly(null);setPlaying(true);return {level:world.id,player:{x:player.x,y:player.y}};},
+        startLevel(index=0){if(index===5)trialCollection();else state=freshState();state.levelIndex=clamp(index,0,LEVELS.length-1);if(state.levelIndex===4)state.expertiseCompleted=true;generateLevel(state.levelIndex);mode="playing";showOnly(null);setPlaying(true);return {level:world.id,player:{x:player.x,y:player.y}};},
         startScaleReference(){const result=generateScaleReference();mode="playing";showOnly(null);setPlaying(true);return result;},
         startLoceniceReference(){const result=generateLoceniceReference();mode="playing";showOnly(null);setPlaying(true);return result;},
         startNesmenReference(){const result=generateNesmenReference();mode="playing";showOnly(null);setPlaying(true);return result;},
@@ -3800,6 +4020,8 @@
           }else if(world.id==="besednice"){
             r.clues=3;r.hedgehog=true;r.bossStarted=true;r.bossDefeated=true;
             if(!state.stones.some(stone=>stone.rarity==="hedgehog"))state.stones.push(makeStone("Besednice","hedgehog",true,8));
+          }else if(world.id==="slavie"){
+            r.slots=validSlots(certifiedStoneIds(),state.stones);
           }else if(world.id==="malse"){
             r.certificateRecovered=true;r.registered=true;r.papers=3;r.fraudResolved=true;r.bossStarted=true;r.bossDefeated=true;r.dossierRecovered=true;r.frantaEscaped=false;state.stats.fraud=1;state.stats.dossier=1;
           }
@@ -3810,6 +4032,7 @@
         triggerCaught(reason="Testovací dopadení"){if(!world)return null;player.invuln=0;caught(reason);return {caught:state.caught,stones:state.stones.length,player:{x:player.x,y:player.y}};},
         digSnapshot(){return {mode,kind:digKind,holding:digHolding,hits:digHits,speed:digSpeed,timeLeft:digTimeLeft,zoneCenter:digZoneCenter,finishDelay:digFinishDelay,currentActive:Boolean(currentDig?.active),inputLocked:performance.now()<digInputLockUntil};},
         fillSnapshot(){return world?{open:world.runtime.open||0,filled:world.runtime.filled||0}:null;},
+        hallSnapshot(){return world?.id==="slavie"?{slots:[...world.runtime.slots],target:caseTarget(),complete:goalComplete()}:null;},
         malseSnapshot(){const r=world?.id==="malse"?world.runtime:null;const certificate=world?.id==="malse"?world.items.find(item=>item.type==="paper"&&item.special==="certificate"):null;return r?{certificateRecovered:Boolean(r.certificateRecovered),certificateStoneIds:[...(r.certificateStoneIds||[])],recoveredCertificateStoneIds:[...(r.recoveredCertificateStoneIds||[])],certificateItemStoneIds:[...(certificate?.stoneIds||[])],certificateItemCount:world.items.filter(item=>item.type==="paper"&&item.special==="certificate").length,arrivalFrantaCount:world.props.filter(prop=>prop.arrivalFranta).length,registered:Boolean(r.registered),papers:r.papers||0,fraudResolved:Boolean(r.fraudResolved),fraudAttempts:r.fraudAttempts||0,bossStarted:Boolean(r.bossStarted),bossDefeated:Boolean(r.bossDefeated),dossierRecovered:Boolean(r.dossierRecovered),frantaEscaped:Boolean(r.frantaEscaped),arrivalIncidentSeen:Boolean(r.arrivalIncidentSeen),arrivalIncidentActive:Boolean(r.arrivalIncidentActive)}:null;},
         stoneSnapshot(){return state.stones.map(stone=>({id:stone.id,locality:stone.locality,rarity:stone.rarity,quality:stone.quality,documented:Boolean(stone.documented),certified:Boolean(stone.certified),value:stone.value}));},
         setPatrolMotion(type="tractor",options={}){

@@ -9,14 +9,16 @@
   <meta name="apple-mobile-web-app-title" content="Lovec vltavínů">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="format-detection" content="telephone=no">
-  <meta name="description" content="Herní pozvánka na akci Na zelené vlně 2026. Nasbírej vltavíny v jižních Čechách a doraz 19. září do KD Slávie v Českých Budějovicích.">
+  <meta name="description" content="Herní pozvánka na akci Na zelené vlně 2026. Nasbírej vltavíny v jižních Čechách a doraz 19. září do KD Slavie v Českých Budějovicích.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-180.png">
   <link rel="stylesheet" href="./style.css">
   <link rel="preload" href="./art/menu.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./fonts/Condensed.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./panels.css">
-  <link rel="stylesheet" href="./theme.css?rev=49">
+  <link rel="stylesheet" href="./theme.css?rev=50">
+  <link rel="stylesheet" href="./showcase.css?rev=50">
+  <link rel="stylesheet" href="./finale.css?rev=50">
   <link rel="icon" href="./icon-192.png">
   <title>Lovec vltavínů: Na zelené vlně</title>
 </head>
@@ -50,12 +52,12 @@
     <div id="dangerBanner" class="danger-banner hidden"><span>⚠</span><strong id="dangerText">VE SVĚTLE</strong></div>
     <div id="walkHelp"><span><kbd>WASD</kbd> Pohyb</span><button type="button" id="mainAction"><svg class="ic ic-radar" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 9-9"/></svg><b id="mainVerb">Radar</b> <kbd>Mezerník</kbd></button><span><kbd>Shift</kbd> Sprint</span><span class="orbitHelp"><kbd>Q E</kbd> Kamera</span></div>
     <canvas id="azimuth" width="720" height="76" aria-hidden="true"></canvas>
-    <div id="compassBar" aria-hidden="true"></div>
+    <button type="button" id="compassBar" title="Dojít k cíli"></button>
     <div id="combo" class="combo hidden">KOMBO ×2</div>
     <div id="hint" class="hint hidden">Rozhlédni se po okolí</div>
     <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-    <div class="campaign-hud-badge" aria-label="Cíl výpravy: Na zelené vlně, 19. září 2026, KD Slávie České Budějovice">
-      <span>CÍL VÝPRAVY</span><strong>NA ZELENÉ VLNĚ</strong><small>19. 9. 2026 · KD SLÁVIE</small>
+    <div class="campaign-hud-badge" aria-label="Cíl výpravy: Na zelené vlně, 19. září 2026, KD Slavie České Budějovice">
+      <span>CÍL VÝPRAVY</span><strong>NA ZELENÉ VLNĚ</strong><small>19. 9. 2026 · KD SLAVIE</small>
     </div>
   </section>
 
@@ -95,7 +97,7 @@
     </header>
     <div class="hero">
       <h1 id="gameTitle"><span>Lovec</span> <span>vltavínů</span></h1>
-      <p class="subtitle">Nasbírej nejkrásnější vltavíny a doraz s nimi na akci <strong>Na zelené vlně</strong> v KD Slávii.</p>
+      <p class="subtitle">Nasbírej nejkrásnější vltavíny a doraz s nimi na akci <strong>Na zelené vlně</strong> v KD Slavii.</p>
       <div class="journey-actions">
         <button id="continueButton" class="launch hidden" type="button"><svg class="ic ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5q0-2 2-1l12 7.5q1.5 1 0 2L8 20.5q-2 1-2-1z"/></svg>POKRAČOVAT</button>
         <button id="playButton" class="launch" type="button"><svg class="ic ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5q0-2 2-1l12 7.5q1.5 1 0 2L8 20.5q-2 1-2-1z"/></svg><span>VYRAZIT ZA VLTAVÍNY</span></button>
@@ -113,29 +115,29 @@
         </a>
         <a id="campaignEventCard" href="https://www.nazelenevlne.cz" target="_blank" rel="noopener noreferrer">
           <strong>Na zelené vlně <svg class="ic ic-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6 M7 6h11v11"/></svg></strong>
-          <span>19. ZÁŘÍ 2026 <i>·</i> KD SLÁVIE <i>·</i> České Budějovice</span>
+          <span>19. ZÁŘÍ 2026 <i>·</i> KD SLAVIE <i>·</i> České Budějovice</span>
         </a>
       </div>
-      <div class="trip"><span class="campaign-storyline visually-hidden">5 LOKALIT · 1 SBÍRKA · FINÁLE NA AKCI</span>
-      <button type="button" data-place="0"><i></i>Chlum</button><button type="button" data-place="1"><i></i>Ločenice</button><button type="button" data-place="2"><i></i>Nesměň</button><button type="button" data-place="3"><i></i>Besednice</button><button type="button" data-place="4"><i></i>Malše</button></div>
+      <div class="trip"><span class="campaign-storyline visually-hidden">6 LOKALIT · 1 SBÍRKA · FINÁLE NA AKCI</span>
+      <button type="button" data-place="0"><i></i>Chlum</button><button type="button" data-place="1"><i></i>Ločenice</button><button type="button" data-place="2"><i></i>Nesměň</button><button type="button" data-place="3"><i></i>Besednice</button><button type="button" data-place="4"><i></i>Malše</button><button type="button" data-place="5"><i></i>Slavie</button></div>
       <small class="visually-hidden">v5.4.2</small>
     </footer>
   </section>
   <section id="journalScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="journalTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="journalClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="journalTitle">Moje sbírka</h2><p id="journalInfo"></p><div id="showcase"></div><div id="catalog"></div></div></section>
   <section id="settingsScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="settingsClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="settingsTitle">Nastavení</h2><button class="option" type="button" role="switch" aria-checked="true" id="spaceOption">3D prostředí<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="soundOption">Zvuk hry<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="guideOption">Směrová nápověda<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="runOption">Rychlejší chůze<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="fxOption">Filmové efekty<i></i></button></div></section>
-  <section id="routeScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="routeTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="routeClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="routeTitle">Trasa výpravy</h2><div id="locationPhoto"></div><h3 id="locationName"></h3><p id="locationInfo"></p><div class="locationNav"><button type="button" class="round-tool" aria-label="Předchozí lokalita" title="Předchozí lokalita" id="prevLocation"><svg class="ic ic-prev" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l-7 7 7 7"/></svg></button><span id="locationNo"></span><button type="button" class="round-tool" aria-label="Další lokalita" title="Další lokalita" id="nextLocation"><svg class="ic ic-next" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l7 7-7 7"/></svg></button></div></div></section>
+  <section id="routeScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="routeTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="routeClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="routeTitle">Trasa výpravy</h2><div id="locationPhoto"></div><h3 id="locationName"></h3><p id="locationInfo"></p><button class="primary-button" type="button" id="visitHall" hidden>Vyzkoušet výstavu</button><div class="locationNav"><button type="button" class="round-tool" aria-label="Předchozí lokalita" title="Předchozí lokalita" id="prevLocation"><svg class="ic ic-prev" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l-7 7 7 7"/></svg></button><span id="locationNo"></span><button type="button" class="round-tool" aria-label="Další lokalita" title="Další lokalita" id="nextLocation"><svg class="ic ic-next" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l7 7-7 7"/></svg></button></div></div></section>
   <section id="restartScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="restartTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="restartClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="restartTitle">Nová výprava</h2><p>Nová výprava nahradí tu rozehranou. Chceš začít znovu od Chlumu?</p><button class="primary-button" id="restartAccept" type="button">Začít znovu</button></div></section>
 
   <section id="briefScreen" class="screen" aria-labelledby="briefTitle" aria-describedby="briefText" tabindex="-1">
     <div class="brief-card">
-      <p id="briefKicker" class="eyebrow">LOKALITA 1 / 5</p>
+      <p id="briefKicker" class="eyebrow">LOKALITA 1 / 6</p>
       <h2 id="briefTitle" tabindex="-1" data-autofocus>Chlum po bouřce</h2>
       <p id="briefText"></p>
       <div class="brief-goal"><span>ÚKOL</span><strong id="briefGoal"></strong></div>
       <div class="brief-why"><span>PROČ</span><p id="briefWhy"></p></div>
       <div class="campaign-route">
-        <div><span>SBÍRKA</span><i>→</i><span>5 LOKALIT</span><i>→</i><strong>NA ZELENÉ VLNĚ</strong></div>
-        <small>19. 9. 2026 · KD Slávie · České Budějovice</small>
+        <div><span>SBÍRKA</span><i>→</i><span>6 LOKALIT</span><i>→</i><strong>NA ZELENÉ VLNĚ</strong></div>
+        <small>19. 9. 2026 · KD Slavie · České Budějovice</small>
       </div>
       <button id="briefButton" class="primary-button" type="button">JDU NA TO</button>
     </div>
@@ -185,19 +187,30 @@
     </div>
   </section>
 
+  <section id="caseScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="caseTitle" aria-describedby="caseHint" tabindex="-1">
+    <div class="field-card">
+      <button id="leaveCase" type="button" class="round-tool" aria-label="Zavřít vitrínu">×</button>
+      <p class="eyebrow" id="caseKicker"></p>
+      <h2 tabindex="-1" id="caseTitle" data-autofocus></h2>
+      <p id="caseHint"></p>
+      <div id="caseList"></div>
+      <button type="button" class="secondary-button" id="takeStone" hidden>Vrátit kámen do sbírky</button>
+    </div>
+  </section>
   <section id="fraudScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="fraudTitle" aria-describedby="fraudDescription" tabindex="-1">
     <div class="fraud-card">
       <p class="eyebrow">KONTROLA INDICIÍ</p>
       <h2 id="fraudTitle">Sedí Frantův vzorek?</h2>
-      <p id="fraudDescription">Porovnej Frantův vzorek se třemi indiciemi. Jedna nesrovnalost sama o sobě nestačí — rozhoduje jejich souvislost.</p>
+      <p id="fraudDescription">Při okamžitém hlášení může Franta se složkou utéct. Pokud nejdřív zajistíš kopii ve fotoarchivu, pořadatelé vzorek odloží k přezkoumání.</p>
       <div class="evidence-grid">
-        <article><span>01 · POVRCH</span><strong>Opakující se reliéf</strong><p>Na dvou místech se opakuje téměř stejný vzor povrchu.</p></article>
-        <article><span>02 · FOTOGRAFIE</span><strong>Jiný tvar</strong><p>Tvar kamene na fotografii neodpovídá předloženému kusu.</p></article>
-        <article><span>03 · ZÁZNAM</span><strong>Nesedí čas nálezu</strong><p>Uvedený čas nálezu neodpovídá záznamu z lokality.</p></article>
+        <article><span>01 · POVRCH</span><strong>Opakující se reliéf</strong><p>Pod lupou vidíš stejnou trojici jamek včetně drobného vrypu na dvou místech.</p></article>
+        <article><span>02 · FOTOGRAFIE</span><strong>Jiný tvar</strong><p>V archivu má kámen rozštípnutou špičku. Frantův kus ji má celou.</p></article>
+        <article><span>03 · ZÁZNAM</span><strong>Nesedí čas nálezu</strong><p>Franta uvádí 16.40. V knize je v 15.10 už zapsaný odchod celé skupiny.</p></article>
       </div>
       <p id="fraudFeedback" class="fraud-feedback" role="status" aria-live="polite" aria-atomic="true">Posuď všechny tři indicie dohromady.</p>
       <div class="fraud-actions">
         <button id="fraudButton" class="primary-button" type="button">NAHLÁSIT NESROVNALOSTI</button>
+        <button id="secureEvidence" class="secondary-button" type="button">ZAJISTIT KOPII V ARCHIVU</button>
         <button id="fraudWrongButton" class="secondary-button" type="button">VZOREK JE V POŘÁDKU</button>
       </div>
     </div>
@@ -224,11 +237,11 @@
   <section id="juryScreen" class="screen" aria-labelledby="juryTitle" aria-describedby="juryDescription" tabindex="-1">
     <div class="jury-card">
       <div class="exhibition-hall" aria-hidden="true">
-        <span>VÝSTAVNÍ SÁL KD SLÁVIE</span>
+        <span>VÝSTAVNÍ SÁL KD SLAVIE</span>
         <div class="hall-lights"><i></i><i></i><i></i></div>
         <div class="hall-cases"><i></i><i></i><i></i></div>
       </div>
-      <div class="event-arrival-banner"><span>DORAZIL JSI NA AKCI</span><strong>NA ZELENÉ VLNĚ</strong><small>19. 9. 2026 · KD Slávie · České Budějovice</small></div>
+      <div class="event-arrival-banner"><span>DORAZIL JSI NA AKCI</span><strong>NA ZELENÉ VLNĚ</strong><small>19. 9. 2026 · KD Slavie · České Budějovice</small></div>
       <p class="eyebrow">FINÁLE V KD SLÁVII</p>
       <h2 id="juryTitle" tabindex="-1" data-autofocus>Vyber tři kameny do vitríny</h2>
       <p id="juryDescription">Porota hodnotí stav, doložený původ a pestrost lokalit. Samotná hmotnost nerozhoduje.</p>
@@ -246,7 +259,7 @@
       <div id="resultStats" class="result-stats"></div>
       <div class="result-event-invite">
         <img src="./assets/ui/nzv-logo-purple.png" alt="" aria-hidden="true">
-        <div><strong>Teď doraz i ve skutečnosti.</strong><span>19. 9. 2026 · KD Slávie · České Budějovice</span></div>
+        <div><strong>O výstavě Na zelené vlně</strong><span>19. 9. 2026 · KD Slavie · České Budějovice</span></div>
       </div>
       <a class="primary-button result-event-link" href="https://www.nazelenevlne.cz" target="_blank" rel="noopener noreferrer">NAZELENEVLNE.CZ ↗</a>
       <button id="againButton" class="secondary-button" type="button">NOVÁ VÝPRAVA</button>
@@ -262,10 +275,12 @@
     <div class="how-card">
       <p class="eyebrow">POHYB + JEDNO AKČNÍ TLAČÍTKO</p><h2 id="howTitle">Jak se hraje</h2>
       <div class="how-grid">
-        <div><b>1</b><strong>Pohyb</strong><p>Mobil: pohybuj se levým joystickem. Na počítači použij WASD nebo šipky a pro sprint drž Shift. Klepnutím dojdeš k cíli. Ve 3D otáčej kameru tažením nebo klávesami Q a E. Kolečkem měníš vzdálenost, C vrátí pohled za záda.</p></div>
+        <div><b>1</b><strong>Pohyb</strong><p>Na mobilu použij levý joystick. Na počítači použij WASD nebo šipky a pro sprint drž Shift. Klepni na cíl nebo na šipku kompasu a postava k němu dojde. Ve 3D otáčej kameru tažením nebo klávesami Q a E. Kolečkem měníš vzdálenost, C vrátí pohled za záda.</p></div>
         <div><b>2</b><strong>Radar a akce</strong><p>Radar odhaluje skryté nálezy. U cíle se akce sama změní na sběr, kopání, rozhovor nebo zahrabání. Na klávesnici použij mezerník. R spustí radar i u postavy.</p></div>
         <div><b>3</b><strong>Pozornost</strong><p>Hluk a pobyt ve světle zvyšují pozornost. Při dopadení můžeš přijít o jeden z méně cenných kamenů.</p></div>
         <div><b>4</b><strong>Kombo</strong><p>Rychlé správné nálezy násobí skóre. Vzácný kus kombo prodlouží.</p></div>
+        <div><b>5</b><strong>Původ a certifikát</strong><p>V Chlumu oslov Václava. Doloží původ tvých nálezů i zpětně. Po Besednici dej až pět kamenů k odbornému posouzení.</p></div>
+        <div><b>6</b><strong>Výstava</strong><p>V KD Slavie vyber vitrínu a vlož do ní kámen. Výběrem vystaveného kusu jej přesuneš nebo vyměníš. Expozici uzavřeš u poroty.</p></div>
       </div>
       <button id="closeHowButton" class="primary-button" type="button">ROZUMÍM</button>
     </div>
@@ -284,18 +299,20 @@
 <script src="./people.js"></script>
 <script src="./actors.js?rev=45"></script>
 <script src="./drivers.js"></script>
-<script src="./sound.js?rev=45"></script>
-<script src="./field3d/engine.js?rev=49"></script>
-<script src="./field3d/mocap.js?rev=49"></script>
-<script src="./field3d/motion.js?rev=49"></script>
-<script src="./field3d/cast.js?rev=49"></script>
-<script src="./field3d/places.js?rev=49"></script>
-<script src="./field3d/motors.js?rev=49"></script>
-<script src="./field3d/land.js?rev=49"></script>
-<script src="./field3d/paths.js?rev=49"></script>
-<script src="./field3d/river.js?rev=49"></script>
-<script src="./field3d/optics.js?rev=49"></script>
-<script src="./field3d/scene.js?rev=49"></script>
-<script src="./game.js?rev=49"></script>
+<script src="./sound.js?rev=50"></script>
+<script src="./field3d/engine.js?rev=50"></script>
+<script src="./field3d/mocap.js?rev=50"></script>
+<script src="./field3d/motion.js?rev=50"></script>
+<script src="./field3d/cast.js?rev=50"></script>
+<script src="./field3d/places.js?rev=50"></script>
+<script src="./field3d/motors.js?rev=50"></script>
+<script src="./field3d/land.js?rev=50"></script>
+<script src="./field3d/paths.js?rev=50"></script>
+<script src="./field3d/river.js?rev=50"></script>
+<script src="./field3d/optics.js?rev=50"></script>
+<script src="./field3d/hall.js?rev=50"></script>
+<script src="./showcase.js?rev=50"></script>
+<script src="./field3d/scene.js?rev=50"></script>
+<script src="./game.js?rev=50"></script>
 </body>
 </html>

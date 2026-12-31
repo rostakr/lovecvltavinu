@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 
-const CACHE_NAME = "lovec-vltavinu-reborn-v5-4-2-runtime-49";
+// Use the same WebGL backend as the campaign tests on macOS.
+if (process.platform === "darwin") test.use({ launchOptions: { args: ["--use-angle=metal"] } });
+
+const CACHE_NAME = "lovec-vltavinu-reborn-v5-4-2-runtime-50";
 
 test("PWA se po prvním načtení spustí i bez sítě", async ({ page, context }) => {
   await page.addInitScript(() => {
@@ -45,10 +48,15 @@ test("PWA se po prvním načtení spustí i bez sítě", async ({ page, context 
   expect(response?.status()).toBe(200);
 
   for (const asset of [
-    "./field3d/engine.js?rev=49",
+    "./field3d/engine.js?rev=50",
     "./field3d/dawn.webp",
-    "./field3d/optics.js?rev=49",
-    "./field3d/scene.js?rev=49",
+    "./field3d/optics.js?rev=50",
+    "./art/slavie.webp",
+    "./field3d/hall.js?rev=50",
+    "./finale.css?rev=50",
+    "./showcase.js?rev=50",
+    "./showcase.css?rev=50",
+    "./field3d/scene.js?rev=50",
     "./field3d/mocap.js",
     "./field3d/land.js",
     "./field3d/sky.webp",

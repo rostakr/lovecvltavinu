@@ -1,8 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { DISTRIBUTION_NOTICE_FILES, PUBLISH_FILES } from "../tools/publish-files.mjs";
 
+// Use the same WebGL backend as the campaign tests on macOS.
+if (process.platform === "darwin") test.use({ launchOptions: { args: ["--use-angle=metal"] } });
+
 const APP_PATH = "/Staraverze/";
-const LEVELS = ["chlum", "locenice", "nesmen", "besednice", "malse"];
+const LEVELS = ["chlum", "locenice", "nesmen", "besednice", "malse", "slavie"];
 const INTERNAL_PATHS = [
   "AGENTS.md",
   "PRODUCTION_AUDIT.md",

@@ -10,6 +10,7 @@
     [280, .034, 1600, .011], // forest
     [210, .021, 3900, .003], // night
     [480, .041, 1300, .018], // river
+    [170, .018, 740, .005],  // quiet air in the timber hall
     [340, .022, 2000, .006]  // main menu
   ];
 
@@ -59,7 +60,7 @@
       this.sync();
     }
     setLevel(level) {
-      if (level === this.level || !Number.isInteger(level) || level < -1 || level > 4) return;
+      if (level === this.level || !Number.isInteger(level) || level < -1 || level > 5) return;
       this.level = level;
       this.soles.length = 0;
       this.footprints = new WeakMap();
@@ -84,7 +85,7 @@
       bus.gain.setTargetAtTime(1, t, .45);
       const sources = [];
       this.field = {bus, sources};
-      const scene = fields[this.level] || fields[5];
+      const scene = fields[this.level] || fields[6];
       for (const side of [-1, 1]) {
         const pan = this.pan(.67 * side, bus);
         for (const i of [0, 2]) {
@@ -99,6 +100,7 @@
           src.connect(tone).connect(amp).connect(pan);
           src.start(t, random(0, 3));
           sources.push(src);
+          if (this.level === 5) continue;
           // Independent gusts keep the wind moving across the stereo field.
           const gust = c.createOscillator(), depth = c.createGain();
           gust.frequency.value = random(.055, .185);
@@ -199,7 +201,7 @@
     // coordinates. Smooth controls at the audio rate, even on slow displays.
     vehicle(type, speed = 0, accel = 0, dx = 0, dy = 0) {
       const diesel = type === "tractor";
-      if (!this.active || !this.field || this.level < 0 || (!diesel && type !== "car")) {
+      if (!this.active || !this.field || this.level < 0 || this.level === 5 || (!diesel && type !== "car")) {
         return this.stopVehicle();
       }
       const distance = Math.hypot(dx, dy), range = diesel ? 825 : 650;
@@ -270,7 +272,12 @@
       const bus = this.pan(random(-.85, .85), this.field.bus);
       const t = this.ctx.currentTime, level = this.level;
       let delay = random(3200, 8400);
-      if (level === 0 || level === 4) {
+      if (level === 5) {
+        // A distant programme being turned in the audience.
+        delay = random(7300, 16300);
+        this.sound(bus, t, 930, 2100, .011, .57, .091, true);
+        this.sound(bus, t + .18, 1940, 740, .014, .42, .047, true);
+      } else if (level === 0 || level === 4) {
         // Drops landing on leaves or a small eddy in the river.
         delay = random(700, 2600);
         const f = level === 0 ? random(1000, 2500) : random(340, 800);
@@ -289,6 +296,31 @@
       this.timer = setTimeout(() => this.wildlife(), delay);
     }
 
+    // Bake stereo early reflections and a diffuse tail into each cached
+    // indoor step. Short damped delays represent paths around the balconies,
+    // without keeping a live reverb processor running on mobile.
+    hallReflections(dry, rate) {
+      const clip = this.ctx.createBuffer(2, Math.floor(rate * .74), rate);
+      for (let side = 0; side < 2; side++) {
+        const out = clip.getChannelData(side);
+        out.set(dry);
+        const lengths = side ? [463, 743, 1021, 1201, 1511] : [547, 661, 967, 1303, 1447];
+        for (const delay of lengths) {
+          const line = new Float32Array(delay);
+          const decay = Math.exp(-6.91 * delay / (rate * 1.13));
+          const gain = .108 * Math.sqrt(500 / delay);
+          let smooth = 0;
+          for (let i = 0; i < out.length; i++) {
+            const j = i % delay;
+            smooth += .53 * (line[j] - smooth);
+            line[j] = (dry[i] || 0) + smooth * decay;
+            out[i] += smooth * gain;
+          }
+        }
+      }
+      return clip;
+    }
+
     // Bake a handful of short sole contacts lazily for the current locality.
     // Each step then needs only one source, regardless of how much gravel,
     // sand or leaf litter is displaced.
@@ -297,13 +329,13 @@
       const data = clip.getChannelData(0), noise = this.noise.getChannelData(0);
       const stone = this.level === 4;
       const roll = run ? random(.026, .042) : random(.051, .079);
-      function knock(at, seconds, hz, amount) {
+      function knock(at, seconds, hz, amount, bend = .5) {
         const from = Math.floor(at * rate), length = Math.floor(seconds * rate);
         const decay = Math.exp(-5 / length), pitch = 2 * Math.PI * hz / rate;
         let phase = 0, amp = amount;
         for (let i = 0; i < length; i++) {
           data[from + i] += Math.sin(phase) * amp * Math.min(1, i / 56);
-          phase += pitch * (1 - .5 * i / length);
+          phase += pitch * (1 - bend * i / length);
           amp *= decay;
         }
       }
@@ -326,6 +358,18 @@
       }
       // The heel lands on the animation event. The forefoot follows as
       // weight transfers forward, more rapidly in a run.
+      if (this.level === 5) {
+        // The parquet responds with a dull board resonance and a sharper
+        // heel contact, then a short brush as the sole rolls forward.
+        knock(0, .19, random(105, 121), .34, .07);
+        knock(.001, .095, random(285, 332), .19, .08);
+        rub(0, .045, 1260, .55, .045);
+        rub(.003, .027, 3150, .26);
+        knock(roll, .128, random(112, 128), .18, .09);
+        rub(roll, .055, 820, .33);
+        rub(roll + .02, .115, 1770, .103, .34);
+        return this.hallReflections(data, rate);
+      }
       knock(0, .134, stone ? 167 : 117, .48);
       rub(0, .119, stone ? 890 : 340, .62);
       knock(roll, .116, stone ? 122 : 92, .21);

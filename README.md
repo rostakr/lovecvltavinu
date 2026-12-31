@@ -1,5 +1,28 @@
 # Lovec vltavínů: Na zelené vlně — Reborn 5.4.2
 
+## Velký sál KD Slavie · sestavení 50
+
+[Celá hra](https://rostakr.github.io/lovecvltavinu/) · [Ukázková výstava](https://rostakr.github.io/lovecvltavinu/?slavie=1)
+
+Šestá kapitola pokračuje po registraci u Malše. Ze spodní lišty nabídky ji můžeš otevřít přes **Slavie → Vyzkoušet výstavu**. Pět ukázkových kamenů slouží jen k vyzkoušení sálu. V tomto režimu se neukládá postup, výsledek, poslední vystavená sbírka ani rekord.
+
+### Od nálezu k porotě
+
+1. V Chlumu může Václav doložit původ kamenů, i když je už máš v batohu. Po Besednici dáš k posouzení až pět kusů. Certifikát potvrzuje pravost. Původ se hodnotí zvlášť.
+2. U Malše hledej složku radarem a přihlas sbírku u vstupu. Lupu, fotoarchiv a knihu nálezů můžeš projít v libovolném pořadí. Při kontrole se rozhodni, jestli Frantu ohlásíš rovnou, nebo nejdřív zajistíš kopii ve fotoarchivu.
+3. Ve Velkém sále vyber vitrínu přímo ve scéně nebo dojdi k podstavci a použij mezerník. Klepnutí na šipku kompasu navede postavu k dalšímu cíli ve všech kapitolách. V sále funguje také tlačítko **Dojít**.
+4. První vitrína zvýrazňuje doložený původ, druhá stav od 75 % a třetí vzácný vltavín nebo ježka. Každá tematická shoda přináší 300 bodů. Stejný kámen může být jen v jedné vitríně. Při výběru už vystaveného kusu jej přesuneš nebo prohodíš s jiným. S jedním či dvěma certifikáty stačí obsadit stejný počet vitrín.
+5. U poroty klepni na jednotlivé kameny a prohlédni si jejich hodnocení. Výsledek zohledňuje i práci v terénu a vyřešení případu na nábřeží. Starší výpravy uložené přímo před porotou lze dokončit původním výběrem. Výpravu bez certifikovaných kamenů lze uzavřít mimo soutěž.
+
+### Podklady pro scénu
+
+Dřevěné obložení, parkety, pódium, balkon a světelné rampy vycházejí z [fotografií Velkého sálu KD Slavie](https://www.kdslavie.cz/prostor/velky-sal/). Uspořádání stánků, zelený koberec, porota, postavy a rozmístění exponátů jsou autorským herním návrhem inspirovaným [programem Na zelené vlně 19. září 2026](https://www.kdslavie.cz/akce/na-zelene-vlne/). Fotografie sálu sloužily jako reference. Náhled v nabídce je záběr z herního enginu.
+
+### Provoz
+
+Vlastní scéna `field3d/hall.js` používá stejné souřadnice jako plán pro zařízení bez WebGL 2. Zvuk sálu má samostatné kroky na parketách, odrazy a interiérové ruchy. Zůstává formát uložení 2, verze aplikace 5.4.2 a nový obsah offline mezipaměti `runtime-50`. Rozestavěná expozice se při načtení kontroluje proti certifikovaným ID. Vstup do sálu ani umístění předmětů nevyžadují připojení po dokončení první instalace.
+
+
 ## Světlo po dešti · sestavení 49
 
 Výprava začíná po dešti v Chlumu. V brázdách se odráží ranní světlo, při chůzi v hlíně zůstávají otisky bot a vlna radaru kopíruje povrch pole. V Nesměni pronikají mezi stromy paprsky, v Besednici svítí stožáry nad výkopem. Na nábřeží Malše si můžeš prohlédnout výlohy, plakáty a odrazy domů na vodě.
