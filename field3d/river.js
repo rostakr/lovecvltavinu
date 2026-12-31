@@ -58,9 +58,11 @@ window.FieldRiver = function FieldRiver(T, scene, texture, small) {
       uniform mat4 mirrorVP;
       varying vec3 surface;
       varying vec2 gradient;
-      vec3 skyAt(vec3 ray) {
-        vec2 uv=vec2(atan(ray.z,ray.x)*0.15915494+.5,asin(clamp(ray.y,.018,1.))*.31830989+.5);
-        return texture2D(air,uv).rgb;
+      vec3 skyAt(vec3 ray,vec3 sun) {
+        float angle=atan(ray.x,-ray.z)-atan(sun.x,-sun.z);
+        vec2 uv=vec2(fract(.49+angle*.159155+t*.00021),asin(clamp(ray.y,.018,1.))*.31830989+.5);
+        float alignment=max(0.,dot(ray,sun));
+        return texture2D(air,uv).rgb*vec3(1.15,1.15,1.08)+vec3(1.,.603,.238)*.86*pow(alignment,17.);
       }
       void main(){
         vec3 view=cameraPosition-surface;
@@ -70,33 +72,45 @@ window.FieldRiver = function FieldRiver(T, scene, texture, small) {
         vec3 a=texture2D(waves,p*vec2(.082,.126)+t*vec2(.014,.053)).rgb-.5;
         vec3 b=texture2D(waves,p.yx*vec2(.198,-.13)+t*vec2(.075,.019)+a.rg*.035).rgb-.5;
         vec3 c=texture2D(waves,p*vec2(.36,.51)+t*vec2(-.024,.12)+b.rg*.068).rgb-.5;
-        vec2 tilt=gradient+a.rg*.218+b.gr*.136+c.rg*.112;
+        // Wind dents come in patches. Backwash travels around the cutwaters
+        // and the moored skiff leaves a small reflected ripple on the channel.
+        float bank=min(p.x+16.,8.15-p.x);
+        float wind=.69+.24*sin(dot(p,vec2(.74,.52))+t*.46)+.13*sin(p.y*1.41+t*.78);
+        vec2 hull=(p-vec2(-14.63,11.44))*vec2(1.,.435);
+        float wake=length(hull);
+        vec2 tilt=gradient+wind*(a.rg*.218+b.gr*.136+c.rg*.112);
+        tilt+=.049*sin(wake*13.-t*3.2)*max(0.,1.-wake*.255)*hull/max(wake,.25);
+        tilt.x+=.052*cos(bank*15.-p.y*2.+t*2.7)*(1.-smoothstep(.2,2.,bank));
         vec3 normal=normalize(vec3(-tilt.x,1.,-tilt.y));
         vec3 ref=reflect(-view,normal);
         float cosEye=clamp(dot(view,normal),0.,1.);
-        float fresnel=.038+.962*pow(1.-cosEye,5.);
-        float bank=min(p.x+16.,8.15-p.x);
-        vec3 sun=normalize(vec3(-.58,.65,-.48));
-        vec3 env=skyAt(ref);
+        float fresnel=.034+.966*pow(1.-cosEye,4.23);
+        vec3 sun=normalize(vec3(-.72,.54,-.94));
+        vec3 env=skyAt(ref,sun);
         // A tree line on the distant bank for the lower-cost rendering path.
         float line=.12+.03*sin(ref.x*35.)+.014*sin(ref.z*113.);
         env=mix(vec3(.051,.082,.061),env,smoothstep(.02,line+.04,ref.y));
         if(live>.5){
           vec4 clip=mirrorVP*vec4(surface,1.);
           vec2 uv=clip.xy/clip.w*.5+.5;
-          uv+=tilt*vec2(.075,.18)*smoothstep(.0,1.1,bank);
+          uv+=tilt*vec2(.146,.246)*smoothstep(.0,1.1,bank);
           vec2 edge=min(uv,1.-uv);
           float fade=smoothstep(.006,.065,min(edge.x,edge.y))*step(.001,clip.w);
           env=mix(env,texture2D(image,clamp(uv,.001,.999)).rgb,fade);
         }
-        vec3 base=mix(vec3(.025,.103,.085),vec3(.017,.077,.082),smoothstep(.15,4.,bank));
+        vec3 base=mix(vec3(.06,.141,.096),vec3(.016,.084,.085),smoothstep(.15,4.,bank));
         base*=.89+.19*dot(sun,normal)+.11*a.b+.09*b.b;
-        vec3 col=mix(base,env,clamp(fresnel*.87+.089,.0,.93));
-        col*=mix(.48,1.,smoothstep(.06,1.6,bank));
+        vec3 col=mix(base,env,clamp(fresnel*.92+.108,.0,.94));
+        float fringe=smoothstep(.22,.39,c.b+.61*a.b+.48*b.b);
+        col+=vec3(.31,.28,.184)*fringe*(1.-smoothstep(.11,.87,bank));
+        float shade=mix(.38,1.,smoothstep(.06,1.35,bank));
+        shade*=mix(.54,1.,smoothstep(2.27,3.8,abs(p.y+14.2)));
+        shade*=mix(.43,1.,smoothstep(.56,1.21,wake));
+        col*=shade;
         float highlight=clamp(dot(ref,sun),0.,1.);
         float glint=pow(highlight,440.)*1.6+pow(highlight,1750.)*4.8;
         float sparkle=pow(clamp(dot(normal,normalize(sun+view)),0.,1.),45.)*max(0.,b.b+.72*c.b-.12);
-        col+=vec3(1.,.844,.63)*(glint+1.24*sparkle)*smoothstep(.04,1.,bank);
+        col+=vec3(1.,.788,.51)*(glint*1.54+1.71*sparkle)*smoothstep(.46,1.,shade);
         col=mix(col,vec3(.43,.58,.61),smoothstep(42.,107.,range)*.88);
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
@@ -113,7 +127,7 @@ window.FieldRiver = function FieldRiver(T, scene, texture, small) {
 
   // The actual buildings, lamps and moving players are reflected on desktop.
   // Limit reflection refreshes independently of the continuous wave animation.
-  const target=small?null:new T.WebGLRenderTarget(496,288,{depthBuffer:true});
+  const target=small?null:new T.WebGLRenderTarget(576,320,{depthBuffer:true});
   if(target) {
     uniforms.image.value=target.texture;
     const eye=new T.PerspectiveCamera(), up=new T.Vector3(0,1,0);

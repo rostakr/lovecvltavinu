@@ -28,6 +28,8 @@ export const PUBLISH_FILES = Object.freeze([
   "field3d/river.js",
   "field3d/rock-n.webp",
   "field3d/rock.webp",
+  "field3d/dawn.webp",
+  "field3d/optics.js",
   "field3d/scene.js",
   "field3d/sky.webp",
   "field3d/three-license.txt",
