@@ -1,4 +1,4 @@
-const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-46";
+const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-47";
 const CORE = [
   "./field3d/bark-n.webp",
   "./field3d/bark.webp",
@@ -80,7 +80,28 @@ const CORE = [
   "./assets/audio/effects/ui-click.mp3","./assets/audio/effects/ui-result.mp3",
   "./assets/ui/nzv-logo-purple.png"
 ];
-self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE))); self.skipWaiting(); });
+// A browser may preload an MP3 with a Range request. A concurrent
+// cache.addAll() can then see a 206 response and reject the entire install.
+// Fetch full audio files on separate URLs, store them under normal play URLs.
+async function installGame() {
+  const cache=await caches.open(CACHE);
+  const audio=CORE.filter(path=>path.endsWith(".mp3"));
+  await cache.addAll(CORE.filter(path=>!path.endsWith(".mp3")).map(path=>
+    new Request(new URL(path,self.location.href),{cache:"reload"})));
+  async function download() {
+    while(audio.length) {
+      const key=audio.shift();
+      const url=new URL(key,self.location.href);
+      url.searchParams.set("offline","47");
+      const response=await fetch(url,{cache:"no-store"});
+      if(response.status!==200)throw new Error("Chybí celý zvuk "+key+" ("+response.status+")");
+      await cache.put(key,response);
+    }
+  }
+  await Promise.all(Array.from({length:5},download));
+  await self.skipWaiting();
+}
+self.addEventListener("install",e=>e.waitUntil(installGame()));
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys
     .filter(k => k.startsWith("lovec-vltavinu-reborn-") && k !== CACHE)
