@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const CACHE_NAME = "lovec-vltavinu-reborn-v5-4-2-runtime-47";
+const CACHE_NAME = "lovec-vltavinu-reborn-v5-4-2-runtime-48";
 
 test("PWA se po prvním načtení spustí i bez sítě", async ({ page, context }) => {
   await page.addInitScript(() => {
@@ -73,6 +73,30 @@ test("PWA se po prvním načtení spustí i bez sítě", async ({ page, context 
     expect(cached.status, asset).toBe(200);
     expect(cached.length, asset).toBeGreaterThan(50);
   }
+
+  const playback=await page.evaluate(async()=>{
+    const url="./assets/audio/ambient/ambient-locenice.mp3";
+    const excerpt=await fetch(url,{headers:{Range:"bytes=100-199"}});
+    const suffix=await fetch(url,{headers:{Range:"bytes=-96"}});
+    const missing=await fetch(url,{headers:{Range:"bytes=999999999-"}});
+    const audio=new Audio();
+    const playable=new Promise(resolve=>{
+      audio.oncanplaythrough=()=>resolve(true);
+      audio.onerror=()=>resolve(false);
+    });
+    audio.preload="auto";
+    audio.src=url;
+    return {
+      status:excerpt.status,
+      length:(await excerpt.arrayBuffer()).byteLength,
+      range:excerpt.headers.get("Content-Range"),
+      suffix:(await suffix.arrayBuffer()).byteLength,
+      missing:missing.status,
+      decoded:await playable
+    };
+  });
+  expect(playback).toMatchObject({status:206,length:100,suffix:96,missing:416,decoded:true});
+  expect(playback.range).toMatch(/^bytes 100-199\/\d+$/);
 
   await expect(page.locator("#playButton")).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(window.__lovecDebug))).toBe(true);
