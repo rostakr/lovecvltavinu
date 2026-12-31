@@ -1,4 +1,4 @@
-const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-50";
+const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-51";
 const CORE = [
   "./field3d/bark-n.webp",
   "./field3d/bark.webp",
@@ -99,7 +99,7 @@ async function installGame() {
     while(audio.length) {
       const key=audio.shift();
       const url=new URL(key,self.location.href);
-      url.searchParams.set("offline","50");
+      url.searchParams.set("offline","51");
       const response=await fetch(url,{cache:"no-store"});
       if(response.status!==200)throw new Error("Chybí celý zvuk "+key+" ("+response.status+")");
       await cache.put(key,response);
@@ -142,7 +142,7 @@ self.addEventListener("fetch", e => {
   // A previous worker may still control the first page after an update.
   const entry = new URL(url.href);
   entry.search="";
-  const currentScript = /^\?rev=(?:45|46|49|50)$/.test(url.search) &&
+  const currentScript = /^\?rev=(?:45|46|49|50|51)$/.test(url.search) &&
     CORE.some(path => (path.endsWith(".js") || path.endsWith(".css")) && new URL(path,self.location.href).href === entry.href);
   const key = currentScript ? entry.href : e.request;
   const core = currentScript || CORE.some(path => new URL(path, self.location.href).href === url.href);

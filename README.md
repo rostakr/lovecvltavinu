@@ -1,10 +1,18 @@
 # Lovec vltavínů: Na zelené vlně — Reborn 5.4.2
 
-## Velký sál KD Slavie · sestavení 50
+## Dokončení výpravy · sestavení 51
 
 [Celá hra](https://rostakr.github.io/lovecvltavinu/) · [Ukázková výstava](https://rostakr.github.io/lovecvltavinu/?slavie=1)
 
 Šestá kapitola pokračuje po registraci u Malše. Ze spodní lišty nabídky ji můžeš otevřít přes **Slavie → Vyzkoušet výstavu**. Pět ukázkových kamenů slouží jen k vyzkoušení sálu. V tomto režimu se neukládá postup, výsledek, poslední vystavená sbírka ani rekord.
+
+### Co se změnilo
+
+V pauze najdeš cíl kapitoly a radu podle toho, jak daleko už jsi. V Nesměni si vybereš tři ze čtyř profilů. Po třetím výkopu zbývá zahrnout zeminu. V Besednici se ježek započte jednou. Před Malší se nabízí vybavení pro závěr hry včetně katalogu výstavy. S katalogem má každá různá zastoupená lokalita hodnotu 850 místo 700 bodů.
+
+Ve Slavii můžeš před odevzdáním porotě zvolit **Upravit vitríny**. Rozmístění zůstane zachované, odměnu za dokončení sálu dostaneš jen jednou. Bodová položka Výprava roste s klesajícími přírůstky. Za 25 000 bodů z cesty dostaneš přibližně 890 bodů u poroty, za 90 000 získáš 1 540, nejvýš lze získat 2 400. Starší pozice přímo u poroty před přidáním sálu i výstava na zkoušku si zachovávají původní stupnici.
+
+Po vyhlášení si stáhni **Pamětní list** ve formátu PNG. Poslední dokončenou výpravu najdeš také v **Rekordech** ve stejném prohlížeči. Ukázka výstavy vlastní pamětní list umožňuje, do rekordů se nezapíše. Při chybě zápisu se objeví upozornění. Pokud se při odchodu z pauzy nepodaří uložit postup, musíš odchod bez uložení potvrdit.
 
 ### Od nálezu k porotě
 
@@ -20,7 +28,7 @@ Dřevěné obložení, parkety, pódium, balkon a světelné rampy vycházejí z
 
 ### Provoz
 
-Vlastní scéna `field3d/hall.js` používá stejné souřadnice jako plán pro zařízení bez WebGL 2. Zvuk sálu má samostatné kroky na parketách, odrazy a interiérové ruchy. Zůstává formát uložení 2, verze aplikace 5.4.2 a nový obsah offline mezipaměti `runtime-50`. Rozestavěná expozice se při načtení kontroluje proti certifikovaným ID. Vstup do sálu ani umístění předmětů nevyžadují připojení po dokončení první instalace.
+Vlastní scéna `field3d/hall.js` používá stejné souřadnice jako plán pro zařízení bez WebGL 2. Zvuk sálu má samostatné kroky na parketách, odrazy a interiérové ruchy. Zůstává formát uložení 2, verze aplikace 5.4.2 a nový obsah offline mezipaměti `runtime-51`. Rozestavěná expozice se při načtení kontroluje proti certifikovaným ID. Vstup do sálu ani umístění předmětů nevyžadují připojení po dokončení první instalace.
 
 
 ## Světlo po dešti · sestavení 49
@@ -67,7 +75,7 @@ Pro terén a světlo byly do WebP převedeny [materiály Poly Haven s licencí C
 
 ### Kontroly
 
-`npm run test:3d` ověřuje pět scén, pohyb strojů, kostru, ovládání kamery, sběr, návrat do hry, chování kompasu, otisky bot, vykreslení radaru a dostupnost klasického pohledu bez WebGL 2. `npm run test:smoke`, `npm run test:visual` a původní zkoušky pohybu explicitně vybírají klasický pohled kvůli porovnávání obrazových souřadnic a referenčních snímků. `npm run test:offline` a `npm run test:publish` používají běžné nastavení hry.
+`npm run test:3d` ověřuje pět venkovních scén i šestou kapitolu ve Slavii, pohyb strojů, kostru, ovládání kamery, sběr, návrat do hry, chování kompasu, otisky bot, vykreslení radaru a dostupnost klasického pohledu bez WebGL 2. `npm run test:smoke`, `npm run test:visual` a původní zkoušky pohybu explicitně vybírají klasický pohled kvůli porovnávání obrazových souřadnic a referenčních snímků. `npm run test:offline` a `npm run test:publish` používají běžné nastavení hry.
 
 
 ## Lidé v krajině · sestavení 45

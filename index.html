@@ -16,14 +16,15 @@
   <link rel="preload" href="./art/menu.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./fonts/Condensed.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./panels.css">
-  <link rel="stylesheet" href="./theme.css?rev=50">
-  <link rel="stylesheet" href="./showcase.css?rev=50">
-  <link rel="stylesheet" href="./finale.css?rev=50">
+  <link rel="stylesheet" href="./theme.css?rev=51">
+  <link rel="stylesheet" href="./showcase.css?rev=51">
+  <link rel="stylesheet" href="./finale.css?rev=51">
   <link rel="icon" href="./icon-192.png">
   <title>Lovec vltavínů: Na zelené vlně</title>
 </head>
 <body>
 <main id="app">
+  <div id="storageNotice" role="status" hidden></div>
   <canvas hidden aria-hidden="true" id="stage3d"></canvas>
   <canvas id="game" tabindex="0" aria-label="Herní plocha"></canvas>
 
@@ -242,11 +243,11 @@
         <div class="hall-cases"><i></i><i></i><i></i></div>
       </div>
       <div class="event-arrival-banner"><span>DORAZIL JSI NA AKCI</span><strong>NA ZELENÉ VLNĚ</strong><small>19. 9. 2026 · KD Slavie · České Budějovice</small></div>
-      <p class="eyebrow">FINÁLE V KD SLÁVII</p>
+      <p class="eyebrow">FINÁLE V KD SLAVII</p>
       <h2 id="juryTitle" tabindex="-1" data-autofocus>Vyber tři kameny do vitríny</h2>
       <p id="juryDescription">Porota hodnotí stav, doložený původ a pestrost lokalit. Samotná hmotnost nerozhoduje.</p>
       <div id="juryList" class="jury-list"></div>
-      <div class="jury-footer"><span id="juryCount">0 / 3</span><button id="juryButton" class="primary-button" type="button" disabled>POSTAVIT VITRÍNU</button></div>
+      <div class="jury-footer"><span id="juryCount">0 / 3</span><button type="button" class="secondary-button" hidden id="editExhibition">Upravit vitríny</button><button id="juryButton" class="primary-button" type="button" disabled>POSTAVIT VITRÍNU</button></div>
     </div>
   </section>
 
@@ -262,13 +263,14 @@
         <div><strong>O výstavě Na zelené vlně</strong><span>19. 9. 2026 · KD Slavie · České Budějovice</span></div>
       </div>
       <a class="primary-button result-event-link" href="https://www.nazelenevlne.cz" target="_blank" rel="noopener noreferrer">NAZELENEVLNE.CZ ↗</a>
-      <button id="againButton" class="secondary-button" type="button">NOVÁ VÝPRAVA</button>
+      <button id="saveAward" class="secondary-button" type="button">Pamětní list ↓</button>
+      <button id="againButton" class="secondary-button" type="button">Hlavní nabídka</button>
       <button id="resultRecordsButton" class="text-button" type="button">Zobrazit rekordy</button>
     </div>
   </section>
 
   <section id="pauseScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" tabindex="-1">
-    <div class="small-card"><p class="eyebrow">PAUZA</p><h2 id="pauseTitle">Výprava čeká</h2><button id="resumeButton" class="primary-button" type="button">POKRAČOVAT</button><button id="menuButton" class="secondary-button" type="button">ULOŽIT A ODEJÍT</button></div>
+    <div class="small-card"><p class="eyebrow">PAUZA</p><h2 id="pauseTitle">Výprava čeká</h2><div id="fieldNotes"><strong id="noteGoal"></strong><p id="noteHint"></p><span id="noteInfo"></span></div><button id="resumeButton" class="primary-button" type="button">POKRAČOVAT</button><button id="menuButton" class="secondary-button" type="button">ULOŽIT A ODEJÍT</button></div>
   </section>
 
   <section id="howScreen" class="screen" role="dialog" aria-modal="true" aria-labelledby="howTitle" tabindex="-1">
@@ -287,7 +289,7 @@
   </section>
 
   <section id="recordsScreen" class="screen" role="dialog" aria-modal="true" aria-labelledby="recordsTitle" tabindex="-1">
-    <div class="records-card"><p class="eyebrow">NEJLEPŠÍ VÝPRAVY</p><h2 id="recordsTitle">Rekordy</h2><ol id="recordsList"></ol><button id="closeRecordsButton" class="primary-button" type="button">ZAVŘÍT</button></div>
+    <div class="records-card"><p class="eyebrow">NEJLEPŠÍ VÝPRAVY</p><h2 id="recordsTitle">Rekordy</h2><ol id="recordsList"></ol><button type="button" class="secondary-button" id="lastAward" hidden>Stáhnout poslední pamětní list</button><button id="closeRecordsButton" class="primary-button" type="button">ZAVŘÍT</button></div>
   </section>
 
   <noscript><div class="noscript">Hra potřebuje zapnutý JavaScript.</div></noscript>
@@ -299,20 +301,20 @@
 <script src="./people.js"></script>
 <script src="./actors.js?rev=45"></script>
 <script src="./drivers.js"></script>
-<script src="./sound.js?rev=50"></script>
-<script src="./field3d/engine.js?rev=50"></script>
-<script src="./field3d/mocap.js?rev=50"></script>
-<script src="./field3d/motion.js?rev=50"></script>
-<script src="./field3d/cast.js?rev=50"></script>
-<script src="./field3d/places.js?rev=50"></script>
-<script src="./field3d/motors.js?rev=50"></script>
-<script src="./field3d/land.js?rev=50"></script>
-<script src="./field3d/paths.js?rev=50"></script>
-<script src="./field3d/river.js?rev=50"></script>
-<script src="./field3d/optics.js?rev=50"></script>
-<script src="./field3d/hall.js?rev=50"></script>
-<script src="./showcase.js?rev=50"></script>
-<script src="./field3d/scene.js?rev=50"></script>
-<script src="./game.js?rev=50"></script>
+<script src="./sound.js?rev=51"></script>
+<script src="./field3d/engine.js?rev=51"></script>
+<script src="./field3d/mocap.js?rev=51"></script>
+<script src="./field3d/motion.js?rev=51"></script>
+<script src="./field3d/cast.js?rev=51"></script>
+<script src="./field3d/places.js?rev=51"></script>
+<script src="./field3d/motors.js?rev=51"></script>
+<script src="./field3d/land.js?rev=51"></script>
+<script src="./field3d/paths.js?rev=51"></script>
+<script src="./field3d/river.js?rev=51"></script>
+<script src="./field3d/optics.js?rev=51"></script>
+<script src="./field3d/hall.js?rev=51"></script>
+<script src="./showcase.js?rev=51"></script>
+<script src="./field3d/scene.js?rev=51"></script>
+<script src="./game.js?rev=51"></script>
 </body>
 </html>

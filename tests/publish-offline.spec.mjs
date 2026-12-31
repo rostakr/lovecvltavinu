@@ -76,9 +76,9 @@ test("dist PWA přejde ze staré cache na novou bez ztráty postupu", async ({ p
 
   for (const asset of [
     "./game.js",
-    "./field3d/hall.js?rev=50",
+    "./field3d/hall.js?rev=51",
     "./art/slavie.webp",
-    "./showcase.js?rev=50",
+    "./showcase.js?rev=51",
     "./style.css",
     "./manifest.webmanifest",
     "./assets/audio/ambient/ambient-chlum.mp3",
