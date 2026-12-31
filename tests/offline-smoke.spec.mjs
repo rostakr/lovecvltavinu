@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const CACHE_NAME = "lovec-vltavinu-reborn-v5-4-2-runtime-45";
+const CACHE_NAME = "lovec-vltavinu-reborn-v5-4-2-runtime-46";
 
 test("PWA se po prvním načtení spustí i bez sítě", async ({ page, context }) => {
   await page.addInitScript(() => {
@@ -45,6 +45,11 @@ test("PWA se po prvním načtení spustí i bez sítě", async ({ page, context 
   expect(response?.status()).toBe(200);
 
   for (const asset of [
+    "./field3d/engine.js?rev=46",
+    "./field3d/scene.js?rev=46",
+    "./field3d/mocap.js",
+    "./field3d/land.js",
+    "./field3d/sky.webp",
     "./portrait-light.js",
     "./people.js",
     "./art/actors/dash.webp",

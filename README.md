@@ -1,5 +1,38 @@
 # Lovec vltavínů: Na zelené vlně — Reborn 5.4.2
 
+## Prostorová výprava · sestavení 46
+
+V Chlumu, Ločenicích, Nesměni, Besednici a na Malši se pohybuješ v trojrozměrné krajině. Směr chůze je vztažený ke kameře. Tažením po scéně se rozhlédneš, klepnutím na povrch nebo na odhalený předmět se k němu vydáš. Směrovka ukazuje další cíl i tehdy, když je za zády.
+
+| Ovládání | Akce |
+| --- | --- |
+| WASD, šipky, levý joystick | Pohyb podle natočení kamery |
+| Tažení myší nebo prstem | Otočení a náklon kamery |
+| Q a E, kolečko, C | Otočení, vzdálenost, návrat za postavu |
+| Shift | Sprint. V honičce se lovec rozběhne automaticky. |
+| Mezerník nebo akční tlačítko | Interakce u cíle, jinde radar |
+| R, pravé tlačítko myši | Radar |
+| B, Esc | Sbírka, pauza |
+
+Nastavení **3D prostředí** se ukládá mezi návštěvami. Na zařízení bez WebGL 2 se spustí klasické zobrazení. Přepnout lze také parametrem `?view=2d` či `?view=3d`. Oba pohledy sdílejí postup, sbírku, úkoly i rekordy. První návštěva potřebuje připojení k síti, aby se uložily soubory pro další hraní offline. Vykreslování běží lokálně. Nabídky, deník, rozhovory a minihry zůstávají v českém rozhraní nad scénou.
+
+### Postavy a prostředí
+
+- Každá postava má vlastní geometrii oblečení, vybavení a 21 kloubů. [Původ pohybových dat a úprava klipů](field3d/mocap.md) popisují záznamy chůze, běhu, předklonu a postávání. Došlap, pozdravy a rozhlížení doplňuje program. Hra nepoužívá záznam mimiky ani individuální snímání každého herce.
+- Převod souřadnic je 42 původních jednotek na metr. Hráč i vozidla používají shodnou výškovou síť. Plánování cesty obchází pevné překážky. Řidiči používají vlastní brzdnou dráhu a oblouky. Modely měst i přírody jsou výtvarnou interpretací jižních Čech.
+- Povrchy používají barevné a normálové mapy. Při zapnutých filmových efektech slunce vrhá stíny, tráva se hýbe, hladina se vlní a při rychlém otáčení kamery se obraz mírně rozmaže. Na mobilu se v řece odráží obloha, na výkonnějších zařízeních i okolní stavby. Adaptivní rozlišení snižuje zatížení grafiky.
+
+### Soubory a licence
+
+[Three.js r169](https://github.com/mrdoob/three.js/tree/r169) je zabalený lokálně s funkcí `mergeGeometries` pod [licencí MIT](field3d/three-license.txt). Vstupem sestavení byl export `three` jako `window.T3` a funkce z `three/examples/jsm/utils/BufferGeometryUtils.js` jako `window.join3D`. Použitý balíčkovač byl esbuild 0.25.0 s přepínači `--bundle --format=iife --minify --target=es2020`.
+
+Pro terén a světlo byly do WebP převedeny [materiály Poly Haven s licencí CC0](https://polyhaven.com/license). Jde o [půdu](https://polyhaven.com/a/brown_mud_leaves_01), [lesní podrost](https://polyhaven.com/a/forest_floor), [štěrk](https://polyhaven.com/a/gravelly_sand), [louku](https://polyhaven.com/a/aerial_grass_rock), [dlažbu](https://polyhaven.com/a/cobblestone_floor_08), [kůru](https://polyhaven.com/a/bark_willow_02), [kámen](https://polyhaven.com/a/rock_face_03) a [oblohu](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky). Atlas větví, trávy a kapradí byl vytvořen pro hru pomocí generátoru obrázků. Obličeje používají vlastní arch ze sestavení 45.
+
+### Kontroly
+
+`npm run test:3d` ověřuje pět scén, pohyb strojů, kostru, ovládání kamery, sběr, návrat do hry a dostupnost klasického pohledu bez WebGL 2. `npm run test:smoke`, `npm run test:visual` a původní zkoušky pohybu explicitně vybírají klasický pohled kvůli porovnávání obrazových souřadnic a referenčních snímků. `npm run test:offline` a `npm run test:publish` používají běžné nastavení hry.
+
+
 ## Lidé v krajině · sestavení 45
 
 Lovec při změně směru brzdí a přenáší váhu. Při běhu se mění délka kroku, pohyb paží i poloha batohu. Když sebere vltavín na poli, skloní se, poklekne a prohlédne si nález. Pohyb hráče tuto krátkou animaci kdykoli přeruší. V režimu omezeného pohybu se pokleknutí vynechá.

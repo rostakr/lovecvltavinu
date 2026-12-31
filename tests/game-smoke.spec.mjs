@@ -10,7 +10,7 @@ const savedStone = (id, quality=70, options={}) => ({
 });
 
 test("hráč je bezejmenný sběratel pro výstavu, Franta sbírá kvůli penězům", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/?view=2d", { waitUntil: "domcontentloaded" });
   const source = await page.evaluate(async () => (await fetch("/game.js")).text());
   expect(source).toContain("Ty vltavíny nehledáš kvůli penězům");
   expect(source).toContain("vybrat z ní nejzajímavější kusy pro výstavu na akci Na zelené vlně v KD Slávii");
@@ -43,7 +43,7 @@ test("hráč je bezejmenný sběratel pro výstavu, Franta sbírá kvůli peněz
 });
 
 test("menu jasně propaguje Na zelené vlně a vysvětluje cíl výpravy", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/?view=2d", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#titleScreen")).toHaveClass(/visible/);
   await expect(page.locator("#campaignEventCard")).toContainText("19. ZÁŘÍ 2026");
   await expect(page.locator("#campaignEventCard")).toContainText("České Budějovice");
@@ -72,7 +72,7 @@ test("menu jasně propaguje Na zelené vlně a vysvětluje cíl výpravy", async
     expect(box.bottom, box.selector).toBeLessThanOrEqual(promoBounds.viewport.height + 1);
   }
 
-  await page.goto("/?debug=1", { waitUntil: "domcontentloaded" });
+  await page.goto("/?debug=1&view=2d", { waitUntil: "domcontentloaded" });
   await expect.poll(() => page.evaluate(() => Boolean(window.__lovecDebug))).toBe(true);
   await page.evaluate(() => window.__lovecDebug.startLevel(0));
   await expect(page.locator(".campaign-hud-badge")).toContainText("NA ZELENÉ VLNĚ");
@@ -80,7 +80,7 @@ test("menu jasně propaguje Na zelené vlně a vysvětluje cíl výpravy", async
 });
 
 test("audit: mezerník aktivuje tlačítko nabídky", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   await page.locator("#playButton").focus();
   await page.keyboard.press("Space");
   await expect(page.locator("#briefScreen")).toHaveClass(/visible/);
@@ -235,7 +235,7 @@ test("audio: continue načte mute před prvním playbackem", async ({ page }) =>
     HTMLMediaElement.prototype.play=function(){window.auditAudio.plays.push(this.src);return Promise.resolve();};
     HTMLMediaElement.prototype.pause=function(){window.auditAudio.pauses.push(this.src);};
   });
-  await page.goto("/?debug=1", { waitUntil: "domcontentloaded" });
+  await page.goto("/?debug=1&view=2d", { waitUntil: "domcontentloaded" });
   await page.evaluate(({ saveKey }) => {
     localStorage.clear();
     localStorage.setItem(saveKey, JSON.stringify({
@@ -265,7 +265,7 @@ test("audio: pause a background zastaví celý lifecycle", async ({ page }) => {
     HTMLMediaElement.prototype.play=function(){window.auditAudio.plays.push(this.src);return Promise.resolve();};
     HTMLMediaElement.prototype.pause=function(){window.auditAudio.pauses.push(this.src);};
   });
-  await page.goto("/?debug=1", { waitUntil: "domcontentloaded" });
+  await page.goto("/?debug=1&view=2d", { waitUntil: "domcontentloaded" });
   await page.locator("#playButton").click();
   await page.locator("#briefButton").click();
   await page.evaluate(() => { window.auditAudio.pauses=[]; });
@@ -289,7 +289,7 @@ test("audio: rychlý theme switch se po mute nesmí opožděně znovu spustit", 
     HTMLMediaElement.prototype.play=function(){window.auditAudio.plays.push(this.src);return Promise.resolve();};
     HTMLMediaElement.prototype.pause=function(){window.auditAudio.pauses.push(this.src);};
   });
-  await page.goto("/?debug=1", { waitUntil: "domcontentloaded" });
+  await page.goto("/?debug=1&view=2d", { waitUntil: "domcontentloaded" });
   await page.locator("#playButton").click();
   await page.locator("#briefButton").click();
   await page.evaluate(() => {
@@ -305,7 +305,7 @@ test("audio: rychlý theme switch se po mute nesmí opožděně znovu spustit", 
 });
 
 test("hudba: score běží po startu, pauza ho zastaví a menu ho obnoví", async ({ page }) => {
-  await page.goto("/?debug=1", { waitUntil: "domcontentloaded" });
+  await page.goto("/?debug=1&view=2d", { waitUntil: "domcontentloaded" });
   await page.locator("#playButton").click();
   await expect.poll(() => page.evaluate(() => window.__lovecDebug.audioSnapshot().scoreRunning)).toBe(true);
   expect(await page.evaluate(() => window.__lovecDebug.audioSnapshot().theme)).toBe("field");
@@ -354,7 +354,7 @@ function watchErrors(page) {
 }
 
 async function openDebug(page) {
-  await page.goto("/?debug=1", { waitUntil: "domcontentloaded" });
+  await page.goto("/?debug=1&view=2d", { waitUntil: "domcontentloaded" });
   await expect.poll(() => page.evaluate(() => Boolean(window.__lovecDebug))).toBe(true);
 }
 
@@ -375,7 +375,7 @@ async function recoverMalseCertificates(page) {
 
 test("hlavní nabídka je celá dosažitelná v aktuálním viewportu", async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/?view=2d", { waitUntil: "domcontentloaded" });
   const layout = await page.evaluate(() => ({
     width: innerWidth,
     height: innerHeight,
@@ -670,7 +670,7 @@ test("legacy Malše save s bossDelay se převede na novou kontrolu podvodu", asy
 
 test("starý nebo poškozený save se bezpečně obnoví a projde povinnou Expertizou", async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto("/");
+  await page.goto("/?view=2d");
   await page.evaluate(({ legacyKey }) => {
     localStorage.clear();
     localStorage.setItem(legacyKey, JSON.stringify({
@@ -702,7 +702,7 @@ test("starý nebo poškozený save se bezpečně obnoví a projde povinnou Exper
 });
 
 test("duplicitní nebo chybějící stone IDs se při načtení opraví deterministicky", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   await page.evaluate(saveKey=>{
     localStorage.clear();
     localStorage.setItem(saveKey,JSON.stringify({
@@ -750,7 +750,7 @@ test("rozehraná stará Malše se nevrací do Expertizy a certifikace se doplní
   expect(first).toMatchObject({saveSchema:2,expertiseCompleted:true,pendingTransition:null});
   expect(first.stones[0]).toMatchObject({id:"legacy-malse",documented:true,certified:true});
 
-  await page.goto("/");
+  await page.goto("/?view=2d");
   await page.locator("#continueButton").click();
   await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 5");
   const second=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).state, SAVE_KEY);
@@ -774,7 +774,7 @@ test("rozehraná stará Malše se nevrací do Expertizy a certifikace se doplní
 });
 
 test("Expertiza je robustní pro 0, 1 i 2 kameny", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   for(const count of [0,1,2]){
     await page.evaluate(({saveKey,count})=>{
       localStorage.clear();
@@ -800,7 +800,7 @@ test("Expertiza je robustní pro 0, 1 i 2 kameny", async ({ page }) => {
 });
 
 test("výběr až pěti konkrétních kamenů v Expertize přežije reload a určí certifikované IDs", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   const stones=Array.from({length:6},(_,i)=>savedStone(`cert-${i+1}`,70+i,{documented:i!==0}));
   await page.evaluate(({saveKey,stones})=>{
     localStorage.clear();
@@ -858,7 +858,7 @@ test("Chlum umí vytvořit nedoložený nález a Václav jeho původ následně 
 });
 
 test("certifikované kameny a Besednický ježek jsou chráněné před náhodnou ztrátou", async ({ page }) => {
-  await page.goto("/?debug=1");
+  await page.goto("/?debug=1&view=2d");
   const stones=[
     savedStone("certified",90,{certified:true,documented:true,rarity:"rare"}),
     savedStone("hedgehog",95,{certified:false,documented:true,rarity:"hedgehog"}),
@@ -877,7 +877,7 @@ test("certifikované kameny a Besednický ježek jsou chráněné před náhodno
 });
 
 test("první vstup do Malše skutečně odehraje jednorázový incident s Frantou", async ({ page }) => {
-  await page.goto("/?debug=1");
+  await page.goto("/?debug=1&view=2d");
   const stones=[savedStone("arrival-cert",88,{certified:true,documented:true,rarity:"rare"})];
   await page.evaluate(({saveKey,stones})=>{
     localStorage.clear();
@@ -900,7 +900,7 @@ test("první vstup do Malše skutečně odehraje jednorázový incident s Franto
 });
 
 test("certifikační složka nese ID konkrétních certifikovaných kamenů a zůstává oddělená od dossieru", async ({ page }) => {
-  await page.goto("/?debug=1");
+  await page.goto("/?debug=1&view=2d");
   const stones=[
     savedStone("bundle-a",92,{certified:true,documented:true,rarity:"rare"}),
     savedStone("bundle-b",84,{certified:true,documented:false,rarity:"good"}),
@@ -942,7 +942,7 @@ test("certifikační složka nese ID konkrétních certifikovaných kamenů a z�
 });
 
 test("reload během Malše arrival incidentu nevytvoří druhého Frantu ani druhou certifikační složku", async ({ page }) => {
-  await page.goto("/?debug=1");
+  await page.goto("/?debug=1&view=2d");
   const stones=[savedStone("incident-cert",88,{certified:true,documented:true,rarity:"rare"})];
   await page.evaluate(({saveKey,stones})=>{
     localStorage.clear();
@@ -967,7 +967,7 @@ test("reload během Malše arrival incidentu nevytvoří druhého Frantu ani dru
 });
 
 test("porota nabízí pouze certifikované kameny a kvalitní necertifikovaný kus do vitríny nepustí", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   const stones=[
     savedStone("cert-one",82,{certified:true,documented:true,locality:"Chlum"}),
     savedStone("cert-two",79,{certified:true,documented:false,locality:"Ločenice"}),
@@ -1019,7 +1019,7 @@ test("kalibrace poroty rozlišuje slabý, solidní a výborný realistický prof
   ];
 
   for(const scenario of cases){
-    await page.goto("/");
+    await page.goto("/?view=2d");
     await page.evaluate(({saveKey,scenario})=>{
       localStorage.clear();
       localStorage.setItem(saveKey,JSON.stringify({
@@ -1824,7 +1824,7 @@ test("Chlum projde radarem, šesti povrchovými nálezy a odchodem", async ({ pa
 
 
 test("skutečné modály mají názvy, modalitu a skryté obrazovky jsou inertní", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   const modalIds = ["digScreen","identifyScreen","dialogScreen","fraudScreen","pauseScreen","howScreen","recordsScreen"];
   for (const id of modalIds) {
     const attrs = await page.locator(`#${id}`).evaluate(element => ({
@@ -1859,7 +1859,7 @@ test("skutečné modály mají názvy, modalitu a skryté obrazovky jsou inertn�
 });
 
 test("briefing je samostatná obrazovka a po přechodu oznámí svůj nadpis", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   await page.locator("#playButton").click();
   await expect(page.locator("#briefScreen")).toHaveClass(/visible/);
   await expect(page.locator("#briefScreen")).not.toHaveAttribute("aria-modal","true");
@@ -1924,7 +1924,7 @@ test("povinné určení vzorku nejde obejít Escape", async ({ page }) => {
 });
 
 test("fokus se přesune do modálu, zůstane uvnitř a vrátí se na spouštěč", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   await page.locator("#howButton").focus();
   await page.locator("#howButton").click();
   await expect(page.locator("#howScreen")).toHaveClass(/visible/);
@@ -2105,7 +2105,7 @@ test("modal skryje gameplay i probíhající neinteraktivní oznámení před as
 test("automatické podmínky pro pinch-to-zoom zůstávají povolené mimo herní ovladače", async ({ page }) => {
   // Viewport emulation only verifies CSS/viewport preconditions. Physical pinch-to-zoom
   // still requires a separate manual check on a real phone.
-  await page.goto("/");
+  await page.goto("/?view=2d");
   const audit = await page.evaluate(() => {
     const viewport = document.querySelector('meta[name="viewport"]')?.content || "";
     return {
@@ -2144,7 +2144,7 @@ test("HTML obrazovky zůstávají dosažitelné při 200% reflow proxy v portrai
   ];
   for(const viewport of [{width:195,height:422},{width:422,height:195}]){
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?view=2d");
     for(const [screenId,targetSelector] of screens){
       await page.evaluate(id=>{
         for(const node of document.querySelectorAll(".screen")){
@@ -2212,7 +2212,7 @@ test("syntetický 200% Chromium page scale zachová visualViewport a souřadnice
 });
 
 test("živé regiony neobsahují časovač ani průběžný pohyb ukazatele", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=2d");
   const live=await page.evaluate(() => [...document.querySelectorAll("[aria-live]")].map(node=>node.id).sort());
   expect(live).toEqual(["bossIntro","digFeedback","fraudFeedback","theftAlert","toast"].sort());
   await expect(page.locator("#digMeter")).not.toHaveAttribute("aria-live",/.+/);
@@ -2222,7 +2222,7 @@ test("živé regiony neobsahují časovač ani průběžný pohyb ukazatele", as
 
 test("prefers-reduced-motion vypne CSS pohybové efekty a přechody", async ({ page }) => {
   await page.emulateMedia({reducedMotion:"reduce"});
-  await page.goto("/");
+  await page.goto("/?view=2d");
   const audit=await page.evaluate(() => {
     const parse=values=>values.split(",").map(value=>{
       const trimmed=value.trim();
@@ -2387,7 +2387,7 @@ test("výprava na kliknutí, sbírka, bezpečný návrat a obnova po načtení",
 test("filmové efekty respektují vodní masky a volbu hráče", async ({ page }) => {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.goto("/?debug=1");
+  await page.goto("/?debug=1&view=2d");
   await page.evaluate(() => window.Actors.ready);
   await page.evaluate(() => window.__lovecDebug.startLevel(4));
   await expect.poll(() => page.evaluate(() => window.FieldSurface.info().water)).toMatch(/^(webgl2|cpu)$/);

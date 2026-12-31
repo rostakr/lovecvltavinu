@@ -165,7 +165,7 @@ function visualDistance(actual, expected) {
 }
 
 async function openDebug(page) {
-  await page.goto("/?debug=1", { waitUntil: "domcontentloaded" });
+  await page.goto("/?debug=1&view=2d", { waitUntil: "domcontentloaded" });
   await expect.poll(() => page.evaluate(() => Boolean(window.__lovecDebug))).toBe(true);
 }
 
@@ -197,7 +197,7 @@ async function capture(page, scene) {
 }
 
 test("campaign menu visual baseline", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/?view=2d", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#titleScreen")).toHaveClass(/visible/);
   await expect(page.locator(".nzv-brand-lockup")).toBeVisible();
   await expect(page.locator("#campaignEventCard")).toBeVisible();
@@ -217,7 +217,7 @@ test("Expertiza selection visual baseline", async ({ page }) => {
     documented:i%2===0,
     certified:false
   }));
-  await page.goto("/", { waitUntil:"domcontentloaded" });
+  await page.goto("/?view=2d", { waitUntil:"domcontentloaded" });
   await page.evaluate(({stones})=>{
     localStorage.clear();
     localStorage.setItem("lovecVltavinuRebornSaveV5_4_2",JSON.stringify({

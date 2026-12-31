@@ -3,7 +3,7 @@
 
   const $ = id => document.getElementById(id);
   const canvas = $("game");
-  const screenCtx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+  const screenCtx = canvas.getContext("2d", { alpha: true, desynchronized: true });
   let ctx = screenCtx;
   const app = $("app");
   const hud = $("hud");
@@ -380,11 +380,60 @@
   // Expedition UI. Keep preferences independent of story checkpoints.
   const ambience = new ExpeditionAudio();
   const preferenceKey = "lovecFieldOptions1";
-  const prefs = {guide:true,run:false,fx:!reducedMotion,sound:true};
+  const prefs = {space:true,guide:true,run:false,fx:!reducedMotion,sound:true};
   try {
     const saved=JSON.parse(storage.get(preferenceKey));
     for(const k in prefs) if(typeof saved?.[k]==="boolean")prefs[k]=saved[k];
   } catch {}
+  const requestedView=new URLSearchParams(location.search).get("view");
+  if(requestedView==="2d"||requestedView==="3d")prefs.space=requestedView==="3d";
+  let expedition=null, failedGL=false, orbitKey=0, drag=null, ignoreTap=false;
+  const spatial=()=>prefs.space&&!failedGL&&!!expedition&&!!world&&!world.referenceScene;
+  function fallback(error){
+    failedGL=true;prefs.space=false;
+    $("spaceOption").disabled=true;
+    $("spaceOption").setAttribute("aria-checked","false");
+    $("spaceOption").firstChild.nodeValue="3D vyžaduje WebGL 2";
+    $("stage3d").hidden=true;$("stageWait").hidden=true;app.classList.remove("spatial");
+    if(error)console.warn("3D není k dispozici.",error);
+  }
+  function drawSpatial(){
+    const available=prefs.space&&!failedGL&&!!world&&!world.referenceScene;
+    $("stage3d").hidden=!available;
+    app.classList.toggle("spatial",available);
+    if(!available){$("stageWait").hidden=true;return false}
+    try{
+      expedition??=window.FieldExpedition($("stage3d"),isTouch,fallback);
+      if(!expedition){fallback();return false}
+      expedition.frame({world,player,mode,prefs,viewport,ctx,nearest,waypoint,
+        scanPulse,radius:305+state.perks.scanner*55,orbitKey,reducedMotion,
+        time:player.animTime,goal:goalComplete(),label:fieldLabel});
+      $("stageWait").hidden=!expedition.loading(world);
+      drawScreenVignette();return true;
+    }catch(error){fallback(error);return false}
+  }
+  function orbitControls(){
+    const enabled=()=>spatial()&&mode==="playing";
+    canvas.addEventListener("pointerdown",e=>{
+      if(!enabled()||drag||e.button!==0)return;
+      ignoreTap=false;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY};capturePointer(canvas,e.pointerId);
+    });
+    canvas.addEventListener("pointermove",e=>{
+      if(!enabled()||e.pointerId!==drag?.id)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!ignoreTap&&Math.hypot(dx,dy)<6)return;
+      ignoreTap=true;drag.x=e.clientX;drag.y=e.clientY;
+      expedition.orbit(-dx*3.9/Math.max(500,viewport.w),dy*.005);
+    });
+    for(const ev of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(ev,e=>{
+      if(e.pointerId===drag?.id){drag=null;releasePointer(canvas,e.pointerId)}
+    });
+    canvas.addEventListener("wheel",e=>{
+      if(!enabled()||e.ctrlKey)return;
+      e.preventDefault();expedition.zoom(e.deltaY*.004);
+    },{passive:false});
+  }
   const loadedArt = new Map();
   function art(name) {
     if(!loadedArt.has(name)){
@@ -523,7 +572,7 @@
       screenButton.setAttribute("aria-label",screenButton.title);
     });
     $("mainAction").onclick=()=>{if(mode==="playing"){focusElement(canvas);performAction()}};
-    canvas.addEventListener("click",travelTo);
+    orbitControls();canvas.addEventListener("click",travelTo);
     canvas.addEventListener("contextmenu",e=>{if(mode==="playing"){e.preventDefault();lookAround()}});
     document.addEventListener("pointerover",e=>{
       if(e.pointerType==="mouse"&&e.target.closest("button"))ambience.play("hover")
@@ -547,6 +596,13 @@
   function travelTo(event){
     if(mode!=="playing"||theftAlertShown||world.runtime.arrivalIncidentActive)return;
     const rect=canvas.getBoundingClientRect();
+    if(spatial()){
+      if(ignoreTap){ignoreTap=false;return}
+      const pick=expedition.pick(event.clientX-rect.left,event.clientY-rect.top);
+      if(!pick)return;
+      if(pick.ref===player){performAction();return}
+      waypoint={...pick,time:0};focusElement(canvas);return;
+    }
     const spot={x:(event.clientX-rect.left)/zoom+camera.x,y:(event.clientY-rect.top)/zoom+camera.y};
     const selectable=[
       ...world.items.filter(o=>o.active&&!o.hidden),
@@ -568,10 +624,11 @@
   function travel(dt){
     if(!waypoint)return;
     if(Math.hypot(input.x,input.y)>.04){waypoint=null;return}
+    const step=spatial()?expedition.steer(player,waypoint):waypoint.target;
     const {ref,target}=waypoint, length=dist(player,target);
     waypoint.time+=dt;
-    if(waypoint.time>9||ref?.active===false){waypoint=null;stopPlayerMotion();return}
-    if(length<(ref?35:6)){
+    if(waypoint.time>(spatial()?25:9)||ref?.active===false){waypoint=null;stopPlayerMotion();return}
+    if(length<(ref?(spatial()?32:35):6)){
       stopPlayerMotion();
       if(ref&&ref===world.rival&&ref.name==="karel"&&ref.stunTimer<=0)return;
       waypoint=null;
@@ -579,8 +636,9 @@
       return;
     }
     const speed=clamp(length/85,.42,1);
-    input.x=(target.x-player.x)/length*speed;input.y=(target.y-player.y)/length*speed;
-    updatePlayerMovement(dt);
+    const leg=Math.max(.001,dist(player,step));
+    input.x=(step.x-player.x)/leg*speed;input.y=(step.y-player.y)/leg*speed;
+    updatePlayerMovement(dt,true);
     input.x=input.y=0;
   }
   function waypointTarget(){
@@ -611,7 +669,7 @@
       nav.innerHTML=text?'<svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 18 18 10 14 2 18Z"/></svg>'+escapeHtml(text):"";
     }
     if(target&&nav.firstElementChild){
-      navAngle=Math.atan2(target.y-player.y,target.x-player.x)+Math.PI/2;
+      navAngle=Math.atan2(target.y-player.y,target.x-player.x)+Math.PI/2+(spatial()?expedition.yaw:0);
       nav.firstElementChild.style.transform="rotate("+navAngle+"rad)";
     }
     const verb=nearest?actionPresentation(nearest)[1]:scanCooldown>0?"Radar · "+scanCooldown.toFixed(1).replace(".",",")+" s":"Radar";
@@ -951,6 +1009,7 @@
     if(level.id==="malse") generateMalse();
     for(const p of world.patrols)if(Drivers.tracked(p))Drivers.configure(p);
     buildTerrainCache(world);
+    if(prefs.space)player.angle=-Math.PI/2;
     stopPlayerMotion();player.footstepCycle=-1;
     camera.x=player.x-viewport.w/2;camera.y=player.y-viewport.h/2;nearest=null;scanCooldown=0;scanPulse=0;followPlayer(0);
     state.heat=0;state.combo=1;state.comboTimer=0;audio.setTheme(level.music);updateHUD(true);
@@ -1218,6 +1277,7 @@
         }
       : null;
     const interruptedFranta=world?.id==="malse"&&world.runtime?.fraudResolved&&!world.runtime?.bossDefeated&&!(world.rival?.active&&world.rival.name==="franta");
+    if(prefs.space&&!failedGL)$("stageWait").hidden=false;
     restoredWorld=false;mode="playing";followPlayer(0);showOnly(null);setPlaying(true);audio.start();
     if(interruptedKarel){
       world.runtime.pendingBoss=null;
@@ -1309,6 +1369,7 @@
 
   function playerSpeed(){return 185*(1+state.perks.boots*.12);}
   function blocked(x,y){
+    if(spatial()&&expedition.blocked(x,y,player))return true;
     if(world.patrols.some(p=>Drivers.blocks(p,player,x,y)))return true;
     if(world.id==="malse"&&x<347&&x<player.x)return true;
     if(world.id==="besednice"&&y<120&&y<player.y)return true;
@@ -1345,18 +1406,21 @@
     actor.bodyAngle=from+clamp(gap,-rate*dt,rate*dt);
     actor.bodyAngle=Math.atan2(Math.sin(actor.bodyAngle),Math.cos(actor.bodyAngle));
   }
-  function updatePlayerMovement(dt){
+  function updatePlayerMovement(dt,auto=false){
     player.animTime+=dt;
     const inputLength=Math.hypot(input.x,input.y);
     const inputStrength=clamp(inputLength,0,1);
     const hasInput=inputStrength>.04;
-    const maxSpeed=playerSpeed()*(inputStrength>.78?1.18:1)*(sprint?1.55:prefs.run?1.24:1);
-    const nx=hasInput?input.x/inputLength:0,ny=hasInput?input.y/inputLength:0;
+    const in3D=spatial();
+    const maxSpeed=in3D?(sprint||world.rival?.active?218:prefs.run||auto?141:85)*(1+state.perks.boots*.12):playerSpeed()*(inputStrength>.78?1.18:1)*(sprint?1.55:prefs.run?1.24:1);
+    const a=auto||!in3D?0:expedition.yaw,cs=Math.cos(a),sn=Math.sin(a);
+    const nx=hasInput?(input.x*cs+input.y*sn)/inputLength:0;
+    const ny=hasInput?(input.y*cs-input.x*sn)/inputLength:0;
     const currentSpeed=Math.hypot(player.vx,player.vy);
     if(hasInput){
       player.reach=0;
       applyHumanoidDirection(player,nx,ny);
-    }else if(player.reach>0)player.reach=Math.max(0,player.reach-dt);
+    }else if(player.reach>0)player.reach=Math.max(0,player.reach-dt/(in3D?1.48:1));
     // Apply acceleration to the velocity vector. A reversal first loads the
     // planted leg, then pushes off again instead of flipping full speed.
     const deltaX=nx*maxSpeed*inputStrength-player.vx,deltaY=ny*maxSpeed*inputStrength-player.vy;
@@ -1371,7 +1435,7 @@
     const travel=Math.hypot(player.x-ox,player.y-oy),speed=travel/Math.max(dt,.0001);
     player.speedRatio=clamp(speed/Math.max(1,playerSpeed()*1.18),0,1);
     player.moving=speed>7;
-    player.running=player.moving&&speed>playerSpeed()*(player.running?1.20:1.28);
+    player.running=player.moving&&speed>(in3D?(player.running?109:119):playerSpeed()*(player.running?1.20:1.28));
     player.lean=approach(player.lean||0,clamp((speed-currentSpeed)/Math.max(1,dt*1080),-1,1),dt*8);
     if(!player.moving)return;
     const stride=36+clamp((speed-95)/245,0,1)*32;
@@ -1416,6 +1480,7 @@
   function talkNpc(npc){
     applyHumanoidDirection(player,npc.x-player.x,npc.y-player.y);
     npc.angle=npc.bodyAngle=Math.atan2(player.y-npc.y,player.x-npc.x);
+    if(spatial())player.bodyAngle=player.angle;
     if(world.id==="chlum"){showDialog("Václav","V","Bouřka vyplavila pár kusů přímo do brázd. Když si nálezy zapíšeš k tomuhle poli, bude jejich původ doložený.",()=>{if(!world.runtime.provenanceConfirmed){world.runtime.provenanceConfirmed=true;world.items.filter(item=>item.type==="stone").forEach(item=>item.documented=true);state.stones.filter(stone=>stone.locality==="Chlum").forEach(stone=>stone.documented=true);toast("Původ chlumských nálezů je doložený","good",1900);save();}});return;}
     if(world.id==="nesmen"&&!world.runtime.permit){showDialog("Lesník","L","Můžeš do tří vyznačených profilů. Každý po prohlédnutí zase zahrab.",()=>{world.runtime.permit=true;npc.used=true;toast("Lesník ti dovolil kopat","good");save();});return;}
     if(npc.role==="farmer"){showDialog(npc.name,npc.avatar,"Po bouřce bývají nejlepší kusy přímo v brázdách. Koukej pořádně.");return;}
@@ -1570,6 +1635,10 @@
     if(item.type==="stone"||item.type==="clue"||item.type==="paper"){
       stopPlayerMotion();
       applyHumanoidDirection(player,item.x-player.x,item.y-player.y);
+      if(spatial()&&!reducedMotion){
+        player.angle-=.55;
+        expedition.collect(item);
+      }
       player.bodyAngle=player.angle;
       if(!reducedMotion)player.reach=1;
     }
@@ -1877,6 +1946,7 @@
       if(digTimeLeft<=0)failDig();return;
     }
     if(mode!=="playing"||!world)return;
+    if(spatial()&&expedition.loading(world))return;
     scanCooldown=Math.max(0,scanCooldown-dt);player.invuln=Math.max(0,player.invuln-dt);dangerActive=false;dangerSource="";dangerRate=0;dangerCatchAfter=Infinity;bossIntroTimer=Math.max(0,bossIntroTimer-dt);if(bossIntroTimer<=0){ui.bossIntro?.classList.remove("show");ui.bossIntro?.classList.add("hidden");}
     if(theftAlertShown&&performance.now()>=theftAlertUntil)hideTheftAlert();dangerBeatTimer=Math.max(0,dangerBeatTimer-dt);state.comboTimer=Math.max(0,state.comboTimer-dt);if(state.comboTimer<=0&&state.combo>1){state.combo--;state.comboTimer=5;}
     if(theftAlertShown){
@@ -2198,6 +2268,7 @@
     if(document.hidden||activeScreen===screens.title)return;
     if(world&&!world.referenceScene&&mode==="playing")updateGuide();
     ctx.setTransform(viewport.dpr,0,0,viewport.dpr,0,0);ctx.clearRect(0,0,viewport.w,viewport.h);
+    if(drawSpatial())return;
     if(!world){drawMenuBackdrop();return;}
     if(world.referenceScene){
       const fit=Math.min(viewport.w/world.w,viewport.h/world.h);
@@ -3546,7 +3617,7 @@
     const zone=$("moveZone"),stick=$("stick"),action=$("actionButton");let pid=null,actionPid=null;const keys=new Set();
     const syncKeyboard=()=>{input.x=(keys.has("KeyD")||keys.has("ArrowRight")?1:0)-(keys.has("KeyA")||keys.has("ArrowLeft")?1:0);input.y=(keys.has("KeyS")||keys.has("ArrowDown")?1:0)-(keys.has("KeyW")||keys.has("ArrowUp")?1:0);};
     const cancelFillHold=()=>{if(mode==="dig"&&digKind==="fill"){digHolding=false;digMarker=.06;}};
-    resetControls=()=>{releasePointer(zone,pid);waypoint=null;sprint=false;releasePointer(action,actionPid);pid=null;actionPid=null;keys.clear();input.x=input.y=0;input.pressed=false;stopPlayerMotion();stick.style.transform="translate(-50%,-50%)";action.classList.remove("active");cancelFillHold();resetDigPointer();};
+    resetControls=()=>{if(drag)releasePointer(canvas,drag.id);drag=null;orbitKey=0;ignoreTap=false;releasePointer(zone,pid);waypoint=null;sprint=false;releasePointer(action,actionPid);pid=null;actionPid=null;keys.clear();input.x=input.y=0;input.pressed=false;stopPlayerMotion();stick.style.transform="translate(-50%,-50%)";action.classList.remove("active");cancelFillHold();resetDigPointer();};
     const move=e=>{waypoint=null;const r=zone.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.33,len=Math.hypot(dx,dy)||1,s=Math.min(1,max/len),x=dx*s,y=dy*s;input.x=x/max;input.y=y/max;stick.style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;};
     zone.addEventListener("pointerdown",e=>{if(pid!==null)return;e.preventDefault();pid=e.pointerId;capturePointer(zone,pid);move(e);});
     zone.addEventListener("pointermove",e=>{if(e.pointerId===pid)move(e);});
@@ -3568,6 +3639,10 @@
       }
       if(mode!=="playing"&&mode!=="dig")return;
       if(mode==="playing"){
+        if(spatial()){
+          if(e.code==="KeyQ"||e.code==="KeyE"){orbitKey=e.code==="KeyQ"?1:-1;return}
+          if(e.code==="KeyC"&&!e.repeat){expedition.center(player);return}
+        }
         if(e.code==="KeyR"&&!e.repeat&&!theftAlertShown&&!world.runtime.arrivalIncidentActive){lookAround();return}
         if(e.code==="KeyB"&&!e.repeat){openJournal();return}
         if(e.key==="Shift")sprint=true;
@@ -3577,7 +3652,7 @@
       if(e.code==="Space"&&!e.repeat){if(mode==="dig")digPress();else performAction();}
       if(mode==="playing"&&["KeyA","KeyD","KeyW","KeyS","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.code)){waypoint=null;keys.add(e.code);syncKeyboard();}
     });
-    addEventListener("keyup",e=>{if(e.key==="Shift")sprint=false;if(e.code==="Space"&&mode==="dig"&&digKind==="fill"){e.preventDefault();digRelease();}keys.delete(e.code);syncKeyboard();});
+    addEventListener("keyup",e=>{if(e.code==="KeyQ"||e.code==="KeyE")orbitKey=0;if(e.key==="Shift")sprint=false;if(e.code==="Space"&&mode==="dig"&&digKind==="fill"){e.preventDefault();digRelease();}keys.delete(e.code);syncKeyboard();});
     addEventListener("blur",resetControls);
     addEventListener("pagehide",resetControls);
   }
@@ -3622,6 +3697,7 @@
     else if(params.has("help"))openAuxiliary(screens.how);
     if(params.has("debug")){
       window.__lovecDebug={
+        space(){return spatial()?expedition.info():{active:false,failedGL}},
         startLevel(index=0){state=freshState();state.levelIndex=clamp(index,0,LEVELS.length-1);if(state.levelIndex===4)state.expertiseCompleted=true;generateLevel(state.levelIndex);mode="playing";showOnly(null);setPlaying(true);return {level:world.id,player:{x:player.x,y:player.y}};},
         startScaleReference(){const result=generateScaleReference();mode="playing";showOnly(null);setPlaying(true);return result;},
         startLoceniceReference(){const result=generateLoceniceReference();mode="playing";showOnly(null);setPlaying(true);return result;},

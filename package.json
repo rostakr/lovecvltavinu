@@ -6,6 +6,7 @@
   "scripts": {
     "validate": "node tools/validate.mjs",
     "test:browser": "playwright test",
+    "test:3d": "playwright test tests/space.spec.mjs",
     "test:smoke": "playwright test tests/game-smoke.spec.mjs",
     "test:offline": "playwright test --project=offline-chromium",
     "test:visual": "playwright test tests/visual-regression.spec.mjs",

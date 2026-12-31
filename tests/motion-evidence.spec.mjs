@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("tractor start stop turn and field-work evidence", async ({ page }) => {
-  await page.goto("/?debug=1", { waitUntil: "domcontentloaded" });
+  await page.goto("/?debug=1&view=2d", { waitUntil: "domcontentloaded" });
   await expect.poll(() => page.evaluate(() => Boolean(window.__lovecDebug))).toBe(true);
 
   await page.evaluate(() => {
