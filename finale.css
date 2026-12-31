@@ -1,0 +1,34 @@
+/* Exhibition cases and the branches of the Malše investigation */
+#visitHall[hidden],#takeStone[hidden],.inside-hall #heatPill{display:none}
+#caseScreen,#fraudScreen{overflow:auto;align-items:safe center;overscroll-behavior:contain;touch-action:pan-y}
+#caseScreen .field-card{width:min(580px,100%);margin:auto;padding:clamp(16px,3.8vh,32px);max-height:none;overflow:visible}
+#leaveCase{font:400 25px/1 Manrope,sans-serif}
+#caseKicker.eyebrow{font:bold 11px/1.5 Manrope,sans-serif;letter-spacing:.18em;color:#e5c181;margin:0 40px 10px 0}
+#caseTitle{margin-block:0}
+#caseHint{font-size:14px;margin:9px 0 16px}
+#caseList{display:grid;gap:7px}
+#caseList .stone-card{display:grid;grid-template-columns:52px 1fr auto;align-items:center;text-align:left;gap:10px;width:100%;margin:0;padding:10px;border-radius:11px;color:#fcf9e9;transition:background .18s,border-color .18s}
+#caseList .stone-art{width:100%;display:block}
+#caseList .stone-card:is(:hover,[aria-pressed=true],:focus-visible){background:#b4ed6c14;border-color:#cfe889}
+#caseList strong{font:800 15px/1.3 Manrope,sans-serif}
+#caseList small{display:block;color:#cad5c5;line-height:1.55;font-size:12px}
+#caseList b{text-align:right;font-size:12px;color:#e5c181;max-width:96px}
+#caseList em{display:block;font:800 15px/1.5 Manrope,sans-serif;color:var(--lime)}
+#takeStone{margin-top:12px;width:100%}
+#fraudScreen .fraud-card{margin:auto}
+#fraudScreen .fraud-actions{grid-template-columns:repeat(3,1fr)}
+#fraudScreen .fraud-actions button{height:auto;min-height:50px;padding:12px 8px;line-height:1.35;font-size:12px}
+#secureEvidence{border-color:#d4be8a;color:#e8cf9c}
+@media(max-width:600px){
+ #caseList .stone-card{grid-template-columns:38px 1fr;gap:3px 8px;padding:8px}
+ #caseList .stone-art{grid-row:span 2}
+ #caseList b{grid-column:2;max-width:none;text-align:left}
+ #caseList em{display:inline;margin-left:10px;font-size:12px}
+ #caseList small{font-size:11px}
+ #caseList strong{font-size:13px}
+ #fraudScreen .fraud-actions{grid-template-columns:1fr}
+ .trip button{padding-inline:1px}
+}
+#hud #compassBar{pointer-events:auto;cursor:pointer;border:none;min-height:32px;font-family:Manrope,sans-serif}
+#hud #compassBar:hover{text-decoration:underline;text-underline-offset:4px}
+#app.inside-hall #heatPill{display:none!important}

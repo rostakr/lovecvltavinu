@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const LEVELS = ["chlum", "locenice", "nesmen", "besednice", "malse"];
+const LEVELS = ["chlum", "locenice", "nesmen", "besednice", "malse", "slavie"];
 const SAVE_KEY = "lovecVltavinuRebornSaveV5_4_2";
 const LEGACY_SAVE_KEY = "lovecVltavinuRebornSaveV5_2";
 const savedStone = (id, quality=70, options={}) => ({
@@ -13,7 +13,7 @@ test("hráč je bezejmenný sběratel pro výstavu, Franta sbírá kvůli peněz
   await page.goto("/?view=2d", { waitUntil: "domcontentloaded" });
   const source = await page.evaluate(async () => (await fetch("/game.js")).text());
   expect(source).toContain("Ty vltavíny nehledáš kvůli penězům");
-  expect(source).toContain("vybrat z ní nejzajímavější kusy pro výstavu na akci Na zelené vlně v KD Slávii");
+  expect(source).toContain("vybrat z ní nejzajímavější kusy pro výstavu na akci Na zelené vlně v KD Slavii");
   expect(source).toContain("Na podobná pole jezdí i Franta");
   expect(source).toContain("hledá hlavně kusy na prodej");
   expect(source).toContain("utratit za automaty");
@@ -47,7 +47,7 @@ test("menu jasně propaguje Na zelené vlně a vysvětluje cíl výpravy", async
   await expect(page.locator("#titleScreen")).toHaveClass(/visible/);
   await expect(page.locator("#campaignEventCard")).toContainText("19. ZÁŘÍ 2026");
   await expect(page.locator("#campaignEventCard")).toContainText("České Budějovice");
-  await expect(page.locator("#campaignEventCard")).toContainText("KD SLÁVIE");
+  await expect(page.locator("#campaignEventCard")).toContainText("KD SLAVIE");
   await expect(page.locator(".campaign-storyline")).toContainText("FINÁLE NA AKCI");
   await expect(page.locator("#titleScreen .subtitle")).toContainText("Nasbírej nejkrásnější vltavíny a doraz s nimi na akci");
   await expect(page.locator("#playButton")).toContainText("VYRAZIT ZA VLTAVÍNY");
@@ -373,6 +373,50 @@ async function recoverMalseCertificates(page) {
   await expect.poll(() => page.evaluate(() => window.__lovecDebug.malseSnapshot()?.certificateRecovered)).toBe(true);
 }
 
+// Approach a case from the aisle and use the same action as the player.
+async function openCase(page, index) {
+  const positions = [[630,756], [1113,630], [798,420]];
+  await page.evaluate(([x,y]) => window.__lovecDebug.setPlayer(x,y+50), positions[index]);
+  await page.keyboard.press("Space");
+  await expect(page.locator("#caseScreen")).toHaveClass(/visible/);
+  await expect(page.locator("#caseTitle")).toHaveText(["Původ","Zachování","Vzácnost"][index]);
+  return page.locator("#caseScreen button[data-stone-id]");
+}
+
+async function placeStone(page, index, stoneIndex, count) {
+  const cards = await openCase(page, index);
+  await expect(cards).toHaveCount(count);
+  const card = cards.nth(stoneIndex);
+  const id = await card.getAttribute("data-stone-id");
+  await card.click();
+  await expect(page.locator("#caseScreen")).not.toHaveClass(/visible/);
+  await expect.poll(() => page.evaluate(i => window.__lovecDebug.hallSnapshot().slots[i], index)).toBe(id);
+  return id;
+}
+
+async function presentExhibit(page, count) {
+  await page.evaluate(() => window.__lovecDebug.setPlayer(882,280));
+  await page.keyboard.press("Space");
+  await expect(page.locator("#juryScreen")).toHaveClass(/visible/);
+  await expect(page.locator("#juryScreen")).toHaveClass(/curated/);
+  await expect(page.locator("#juryCount")).toHaveText(`${count} / ${count}`);
+  await expect(page.locator("#juryScreen button.museum-slot")).toHaveCount(count);
+  await expect(page.locator("#juryButton")).toBeEnabled();
+}
+
+async function checkAward(page) {
+  await expect(page.locator("#resultScreen")).toHaveClass(/visible/);
+  const scores = page.locator("#resultStats > div > strong");
+  await expect(scores).toHaveCount(8);
+  const numeric = text => Number(text.replace(/\D/g, ""));
+  const breakdown = (await scores.allTextContents()).map(numeric);
+  expect(breakdown.reduce((sum, score) => sum + score, 0)).toBe(numeric(await page.locator("#resultScore").textContent()));
+  await expect(page.locator("#resultScreen .result-event-invite")).toBeVisible();
+  await expect(page.locator("#resultScreen .result-event-link")).toHaveAttribute("href", "https://www.nazelenevlne.cz");
+  await expect(page.locator("#resultScreen .museum-story")).toBeVisible();
+  return breakdown;
+}
+
 test("hlavní nabídka je celá dosažitelná v aktuálním viewportu", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/?view=2d", { waitUntil: "domcontentloaded" });
@@ -393,7 +437,7 @@ test("hlavní nabídka je celá dosažitelná v aktuálním viewportu", async ({
   expect(errors).toEqual([]);
 });
 
-test("všech pět levelů se spustí a vykreslí bez runtime chyby", async ({ page }) => {
+test("všech šest levelů se spustí a vykreslí bez runtime chyby", async ({ page }) => {
   const errors = watchErrors(page);
   await openDebug(page);
   for (let index = 0; index < LEVELS.length; index += 1) {
@@ -639,7 +683,7 @@ test("starší Malše save bez certifikační položky se migruje bez softlocku"
   await expect(page.locator("#objectiveLabel")).toHaveText("Zaregistruj certifikované kusy u vstupu");
 });
 
-test("legacy Malše save s bossDelay se převede na novou kontrolu podvodu", async ({ page }) => {
+test("legacy Malše save s bossDelay umožní kontrolu podvodu i cestu přes fotoarchiv", async ({ page }) => {
   const errors = watchErrors(page);
   await openDebug(page);
   await page.evaluate(() => window.__lovecDebug.startLevel(4));
@@ -665,6 +709,26 @@ test("legacy Malše save s bossDelay se převede na novou kontrolu podvodu", asy
   await expect(page.locator("#objectiveLabel")).toHaveText("Prověř Frantův vzorek u vstupu");
   await page.waitForTimeout(700);
   expect(await page.evaluate(() => window.__lovecDebug.snapshot().boss)).toBeNull();
+  await page.evaluate(() => window.__lovecDebug.setPlayer(1450,250));
+  await page.keyboard.press("Space");
+  await page.locator("#secureEvidence").click();
+  await expect(page.locator("#objectiveLabel")).toHaveText("Zajisti kopii ve fotoarchivu");
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator("#continueButton").click();
+  await page.locator("#briefButton").click();
+  await expect(page.locator("#objectiveLabel")).toHaveText("Zajisti kopii ve fotoarchivu");
+  expect(await page.evaluate(() => window.__lovecDebug.snapshot().boss)).toBeNull();
+  await page.evaluate(() => window.__lovecDebug.setPlayer(1040,560));
+  await expect(page.locator("#actionText")).toHaveText("KOPÍROVAT");
+  await page.keyboard.press("Space");
+  expect(await page.evaluate(() => window.__lovecDebug.malseSnapshot())).toMatchObject({
+    dossierRecovered:true, bossDefeated:true, frantaEscaped:false
+  });
+  await page.evaluate(() => window.__lovecDebug.setPlayer(1450,250));
+  await page.keyboard.press("Space");
+  await page.locator("#juryButton").click();
+  await checkAward(page);
+  await expect(page.locator("#resultScreen .museum-story")).toContainText("Ve fotoarchivu");
   expect(errors).toEqual([]);
 });
 
@@ -690,7 +754,7 @@ test("starý nebo poškozený save se bezpečně obnoví a projde povinnou Exper
   await expect(page.locator("#expertiseCount")).toHaveText("1 / max. 1");
   await expect(page.locator("#expertiseText")).toContainText("tvůj jediný kus");
   await page.locator("#expertiseButton").click();
-  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 5");
+  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 6");
 
   const restored = await page.evaluate(({ saveKey }) => JSON.parse(localStorage.getItem(saveKey)), { saveKey: SAVE_KEY });
   expect(restored).toMatchObject({ version: "5.4.2" });
@@ -744,7 +808,7 @@ test("rozehraná stará Malše se nevrací do Expertizy a certifikace se doplní
 
   await page.reload({waitUntil:"domcontentloaded"});
   await page.locator("#continueButton").click();
-  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 5");
+  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 6");
   await expect(page.locator("#expertiseScreen")).not.toHaveClass(/visible/);
   const first=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).state, SAVE_KEY);
   expect(first).toMatchObject({saveSchema:2,expertiseCompleted:true,pendingTransition:null});
@@ -752,7 +816,7 @@ test("rozehraná stará Malše se nevrací do Expertizy a certifikace se doplní
 
   await page.goto("/?view=2d");
   await page.locator("#continueButton").click();
-  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 5");
+  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 6");
   const second=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).state, SAVE_KEY);
   expect(second.stones.map(stone=>[stone.id,stone.certified])).toEqual(first.stones.map(stone=>[stone.id,stone.certified]));
 
@@ -792,7 +856,7 @@ test("Expertiza je robustní pro 0, 1 i 2 kameny", async ({ page }) => {
     if(count===1) await expect(page.locator("#expertiseText")).toContainText("tvůj jediný kus");
     await expect(page.locator("#expertiseButton")).toBeEnabled();
     await page.locator("#expertiseButton").click();
-    await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 5");
+    await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 6");
     const state=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).state,SAVE_KEY);
     expect(state.expertiseCompleted).toBe(true);
     expect(state.stones.filter(stone=>stone.certified)).toHaveLength(count);
@@ -987,6 +1051,47 @@ test("porota nabízí pouze certifikované kameny a kvalitní necertifikovaný k
   await expect(page.locator("#juryList .stone-card small").first()).toContainText(/PŮVOD (DOLOŽENÝ|NEDOLOŽENÝ)/);
 });
 
+test("starší výběr před porotou dovolí upravit vitrínu a průběžně ukáže body", async ({ page }) => {
+  await openDebug(page);
+  const stones = [
+    savedStone("glass",90,{certified:true,documented:true,rarity:"rare",name:"Kapka <em>z pole</em>"}),
+    savedStone("chip",84,{certified:true,documented:false,rarity:"common"}),
+    savedStone("spike",79,{certified:true,locality:"Besednice",rarity:"hedgehog"}),
+    savedStone("olive",75,{certified:true}),
+    savedStone("clear",70,{certified:true})
+  ];
+  await page.evaluate(({key,stones}) => {
+    localStorage.setItem(key,JSON.stringify({version:"5.4.2",saveSchema:2,levelIndex:4,score:4000,stones,
+      expertiseCompleted:true,pendingTransition:"jury",perks:{},stats:{},sound:true}));
+  },{key:SAVE_KEY,stones});
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator("#continueButton").click();
+  await expect(page.locator("#juryCount")).toHaveText("0 / 3");
+  const cards = page.locator("#juryList .stone-card");
+  await expect(cards).toHaveCount(5);
+  await expect(cards.first().locator("small")).toHaveText(/stav: .+ · \d+ % · PŮVOD (DOLOŽENÝ|NEDOLOŽENÝ) · CERTIFIKOVÁN/);
+  await expect(page.locator("#juryScreen .museum-slot.vacant")).toHaveCount(3);
+  await expect(page.locator("#juryButton")).toBeDisabled();
+  await cards.first().click();
+  const slot = page.locator("#juryScreen button.museum-slot").first();
+  await expect(slot).toContainText(stones[0].name);
+  await expect(slot.locator("em")).toHaveCount(0);
+  await expect(page.locator("#juryScreen .museum-subtotal strong")).toHaveText("5 270 b.");
+  await slot.click();
+  await expect(cards.first()).toHaveAttribute("aria-pressed","false");
+  await expect(page.locator("#juryCount")).toHaveText("0 / 3");
+  for (let index = 0; index < 3; index += 1) await cards.nth(index).click();
+  await expect(page.locator("#juryCount")).toHaveText("3 / 3");
+  await expect(page.locator("#juryButton")).toBeEnabled();
+  await cards.nth(3).click();
+  await expect(page.locator("#juryScreen button.museum-slot")).toHaveCount(3);
+  await expect(cards.nth(3)).toHaveAttribute("aria-pressed","false");
+  await page.locator("#juryButton").click();
+  const breakdown = await checkAward(page);
+  expect(breakdown.slice(0,5)).toEqual([28 * (90+84+79),1900,1400,3420,0]);
+  await expect(page.locator("#resultScreen .museum-stage em")).toHaveCount(0);
+});
+
 test("kalibrace poroty rozlišuje slabý, solidní a výborný realistický profil", async ({ page }) => {
   const cases=[
     {
@@ -1055,7 +1160,7 @@ test("strukturálně poškozený snapshot světa se zahodí a lokalita se bezpe�
 
   await page.reload({waitUntil:"domcontentloaded"});
   await page.locator("#continueButton").click();
-  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 3 / 5");
+  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 3 / 6");
   await page.locator("#briefButton").click();
 
   await expect(page.locator("#objectiveLabel")).toHaveText("Získej souhlas lesníka");
@@ -1324,7 +1429,7 @@ test("perk, Expertiza a porota se po reloadu obnoví bez opakovaného bodového 
   expect(restoredPerkSave.state.score).toBe(perkScore);
   expect(restoredPerkSave.state.pendingPerks).toEqual(perkOffer);
   await page.locator(".perk-option").first().click();
-  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 2 / 5");
+  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 2 / 6");
 
   await page.evaluate(() => {
     window.__lovecDebug.startLevel(3);
@@ -1349,22 +1454,100 @@ test("perk, Expertiza a porota se po reloadu obnoví bez opakovaného bodového 
   expect(afterExpertise.state).toMatchObject({levelIndex:3,pendingTransition:"perk",expertiseCompleted:true,pendingCertification:[]});
   expect(afterExpertise.state.stones.filter(stone=>stone.certified)).toHaveLength(1);
   await page.locator(".perk-option").first().click();
-  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 5");
+  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 5 / 6");
 
+  await page.locator("#briefButton").click();
   await page.evaluate(() => {
-    window.__lovecDebug.startLevel(4);
     window.__lovecDebug.completeGoal();
     window.__lovecDebug.exitCurrentLevel();
   });
-  await expect(page.locator("#juryScreen")).toHaveClass(/visible/);
+  await expect(page.locator("#briefKicker")).toHaveText("LOKALITA 6 / 6");
+  await page.locator("#briefButton").click();
+  const displayed = await placeStone(page,0,0,1);
+  await presentExhibit(page,1);
   const jurySave = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
   expect(jurySave.state.pendingTransition).toBe("jury");
+  expect(jurySave.state.exhibition).toEqual([displayed,null,null]);
   const juryScore = jurySave.state.score;
 
   await page.reload({waitUntil:"domcontentloaded"});
   await page.locator("#continueButton").click();
   await expect(page.locator("#juryScreen")).toHaveClass(/visible/);
+  await expect(page.locator("#juryCount")).toHaveText("1 / 1");
+  await expect(page.locator("#juryScreen button.museum-slot")).toHaveCount(1);
   expect((await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.score, SAVE_KEY))).toBe(juryScore);
+});
+
+test("Slávie zachová dvě vitríny po načtení a nedovolí vystavit stejný kámen dvakrát", async ({ page }) => {
+  const errors = watchErrors(page);
+  await openDebug(page);
+  const stones = [
+    savedStone("leaf",71,{certified:true,documented:true}),
+    savedStone("shard",93,{certified:true,documented:false,rarity:"rare",locality:"Nesměň"}),
+    savedStone("uncertified",100,{certified:false,rarity:"hedgehog"})
+  ];
+  await page.evaluate(({key,stones}) => {
+    localStorage.setItem(key,JSON.stringify({version:"5.4.2",saveSchema:2,levelIndex:5,score:4003,stones,
+      expertiseCompleted:true,ending:"secured",perks:{},stats:{fraud:1,dossier:1},sound:false}));
+  },{key:SAVE_KEY,stones});
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator("#continueButton").click();
+  await page.locator("#briefButton").click();
+  const hall = () => page.evaluate(() => window.__lovecDebug.hallSnapshot());
+  expect(await hall()).toEqual({slots:[null,null,null],target:2,complete:false});
+  await placeStone(page,0,0,2);
+  await placeStone(page,1,0,2);
+  expect(await hall()).toEqual({slots:[null,"leaf",null],target:2,complete:false});
+  await page.evaluate(() => window.__lovecDebug.setPlayer(882,280));
+  await page.keyboard.press("Space");
+  await expect(page.locator("#juryScreen")).not.toHaveClass(/visible/);
+  await placeStone(page,0,1,2);
+  await placeStone(page,0,0,2);
+  expect(await hall()).toEqual({slots:["leaf","shard",null],target:2,complete:true});
+
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator("#continueButton").click();
+  await page.locator("#briefButton").click();
+  expect(await hall()).toEqual({slots:["leaf","shard",null],target:2,complete:true});
+  await openCase(page,1);
+  await page.locator("#takeStone").click();
+  expect(await hall()).toEqual({slots:["leaf",null,null],target:2,complete:false});
+  await placeStone(page,2,1,2);
+  await presentExhibit(page,2);
+  await expect(page.locator("#juryScreen .museum-stage")).not.toContainText("uncertified");
+  await page.locator("#juryButton").click();
+  const breakdown = await checkAward(page);
+  expect(breakdown.slice(0,5)).toEqual([28 * (71+93),950,1400,1220,600]);
+  await expect(page.locator("#resultScreen .museum-story")).toContainText("předal pořadatelům");
+  expect(errors).toEqual([]);
+});
+
+test("ukázková výstava udělí až 900 bodů za rozmístění a zachová výpravu i rekordy", async ({ page }) => {
+  const errors = watchErrors(page);
+  await openDebug(page);
+  const stored = key => [key, "lovecLastExhibit", "lovecVltavinuRebornRecordsV5_2"].map(k => localStorage.getItem(k));
+  await page.evaluate(() => {
+    window.__lovecDebug.startLevel(0);
+    window.__lovecDebug.completeGoal();
+  });
+  const before = await page.evaluate(stored, SAVE_KEY);
+  expect(before[0]).toBeTruthy();
+  await page.goto("/?view=2d&debug=1&slavie=1",{waitUntil:"domcontentloaded"});
+  await expect(page.locator("#briefKicker")).toContainText("UKÁZKOVÁ SBÍRKA");
+  await page.locator("#briefButton").click();
+  await openCase(page,0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#caseScreen")).not.toHaveClass(/visible/);
+  for (let i=0; i<3; i++) await placeStone(page,i,i,5);
+  await presentExhibit(page,3);
+  await expect(page.locator("#juryScreen .museum-estimate")).toContainText("900 bodů");
+  await page.locator("#juryButton").click();
+  const breakdown = await checkAward(page);
+  expect(breakdown[4]).toBe(900);
+  await expect(page.locator("#resultTitle")).toHaveText("Ukázková výstava");
+  await expect(page.locator("#resultScreen .museum-story")).toContainText("do rekordů nezapisuje");
+  expect(await page.evaluate(stored, SAVE_KEY)).toEqual(before);
+  expect(errors).toEqual([]);
 });
 
 test("celá výprava projde z Chlumu přes Expertizu až k porotě a výsledku", async ({ page }) => {
@@ -1380,12 +1563,21 @@ test("celá výprava projde z Chlumu přes Expertizu až k porotě a výsledku",
     await page.locator("#briefButton").click();
 
     await expect.poll(() => page.evaluate(() => window.__lovecDebug.snapshot().level)).toBe(LEVELS[index]);
+    if (LEVELS[index] === "slavie") {
+      const arranged = [];
+      for (let i=0; i<3; i++) arranged.push(await placeStone(page,i,i,5));
+      expect(await page.evaluate(() => window.__lovecDebug.hallSnapshot())).toEqual({slots:arranged,target:3,complete:true});
+      await presentExhibit(page,3);
+      break;
+    }
     const completed = await page.evaluate(() => window.__lovecDebug.completeGoal());
     expect(completed).toMatchObject({ level: LEVELS[index], complete: true });
 
     await page.evaluate(() => window.__lovecDebug.exitCurrentLevel());
 
-    if (index < LEVELS.length - 1) {
+    if (LEVELS[index] === "malse") {
+      await expect(page.locator("#briefScreen")).toHaveClass(/visible/);
+    } else {
       if(index===3){
         await expect(page.locator("#expertiseScreen")).toHaveClass(/visible/);
         await expect(page.locator("#expertiseCount")).toHaveText("5 / max. 5");
@@ -1402,12 +1594,11 @@ test("celá výprava projde z Chlumu přes Expertizu až k porotě a výsledku",
   }
 
   await expect(page.locator("#juryScreen")).toHaveClass(/visible/);
-  await expect(page.locator("#juryCount")).toHaveText("0 / 3");
-  const stones = page.locator("#juryList .stone-card");
-  await expect(stones).toHaveCount(5);
-  await expect(stones.first().locator("small")).toHaveText(/stav: .+ · \d+ % · PŮVOD (DOLOŽENÝ|NEDOLOŽENÝ) · CERTIFIKOVÁN/);
-  for (let index = 0; index < 3; index += 1) await stones.nth(index).click();
-
+  const exhibit = page.locator("#juryScreen button.museum-slot");
+  await exhibit.first().click();
+  await expect(exhibit.first()).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator("#juryScreen .museum-caption")).toContainText("Vzácnost");
+  await expect(page.locator("#juryList .stone-card:enabled")).toHaveCount(0);
   await expect(page.locator("#juryCount")).toHaveText("3 / 3");
   await expect(page.locator("#juryButton")).toBeEnabled();
   await page.locator("#juryButton").click();
@@ -1416,6 +1607,11 @@ test("celá výprava projde z Chlumu přes Expertizu až k porotě a výsledku",
 
   await expect(page.locator("#resultScreen")).toHaveClass(/visible/);
   await expect(page.locator("#resultScore")).not.toHaveText("0");
+  await checkAward(page);
+  await expect(page.locator("#resultScreen .museum-story")).toContainText("dohnal Frantu");
+  await expect(page.locator("#resultScreen button.museum-slot")).toHaveCount(3);
+  await page.locator("#resultScreen button.museum-slot").nth(1).click();
+  await expect(page.locator("#resultScreen .museum-caption")).toContainText("Původ");
   expect(await page.evaluate(saveKey => localStorage.getItem(saveKey), SAVE_KEY)).toBeNull();
 
   await page.locator("#resultRecordsButton").click();
@@ -1765,6 +1961,9 @@ test("Malše zůstane dohratelná, když Franta se složkou unikne", async ({ pa
   await expect(page.locator("#objectiveLabel")).toContainText("kopie podkladů");
   await page.keyboard.press("Space");
   await expect(page.locator("#juryScreen")).toHaveClass(/visible/);
+  await page.locator("#juryButton").click();
+  await checkAward(page);
+  await expect(page.locator("#resultScreen .museum-story")).toContainText("Franta utekl");
   expect(errors).toEqual([]);
 });
 
@@ -1775,6 +1974,7 @@ test("legacy nebo poškozený save lze dokončit i bez certifikovaného kamene",
   await expect(page.locator("#juryCount")).toHaveText("0 / 0");
   await expect(page.locator("#juryButton")).toBeEnabled();
   await expect(page.locator("#juryDescription")).toContainText("mimo soutěž");
+  await expect(page.locator("#juryScreen .museum-slot.vacant")).toHaveCount(1);
   await page.locator("#juryButton").click();
   await expect(page.locator("#juryDescription")).toHaveText("Vitrína je připravená. Porota přichází.");
   await expect(page.locator("#resultScreen")).toHaveClass(/visible/);
@@ -1825,7 +2025,7 @@ test("Chlum projde radarem, šesti povrchovými nálezy a odchodem", async ({ pa
 
 test("skutečné modály mají názvy, modalitu a skryté obrazovky jsou inertní", async ({ page }) => {
   await page.goto("/?view=2d");
-  const modalIds = ["digScreen","identifyScreen","dialogScreen","fraudScreen","pauseScreen","howScreen","recordsScreen"];
+  const modalIds = ["digScreen","identifyScreen","dialogScreen","fraudScreen","caseScreen","pauseScreen","howScreen","recordsScreen"];
   for (const id of modalIds) {
     const attrs = await page.locator(`#${id}`).evaluate(element => ({
       role: element.getAttribute("role"),

@@ -1,0 +1,547 @@
+/* Slávie exhibition. Use one display case for the saved-game selection,
+   the arranged exhibition and the jury's final award. */
+:is(#juryScreen,#resultScreen).museum {
+  --paper: #fcf7e9;
+  --secondary: #d3cec0;
+  --accent: #f5d490;
+  --rule: #dec59747;
+  --inset: clamp(18px, 2.45vw, 36px);
+  --step: clamp(13px, 2.3dvh, 23px);
+  --title: clamp(35px, 3.64vw, 53px);
+  --stone-size: clamp(86px, 15dvh, 158px);
+  --panel-width: 1140px;
+  background: linear-gradient(90deg, #0b100eed, #17170dd6 52%, #0b100ef0),
+    url('./art/malse.webp') center 42% / cover, #101610;
+  scrollbar-color: #968568 transparent;
+}
+:is(#juryScreen,#resultScreen).museum > div {
+  padding: var(--inset);
+  border: 1px solid #e8cc8d68;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 42% 0%, #64542e42, transparent 70%),
+    linear-gradient(115deg, #20251f, #131c18 42%, #101612);
+  box-shadow: inset 0 0 0 4px #0f141088, inset 0 0 0 5px #ffe4a314, 0 28px 90px #000a;
+  display: grid;
+  align-items: start;
+  gap: var(--step) clamp(20px, 3vw, 44px);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+:is(#juryScreen,#resultScreen).museum > div > * { min-width: 0; }
+:is(#juryScreen,#resultScreen).museum > div > h2 {
+  margin: 0;
+  line-height: 1;
+  letter-spacing: .004em;
+}
+:is(#juryScreen,#resultScreen).museum :is(.primary-button,.secondary-button,.text-button) {
+  min-height: 46px;
+  margin: 0;
+  padding: 11px 16px;
+  border-radius: 5px;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(#juryScreen,#resultScreen).museum .primary-button {
+  background: linear-gradient(118deg, #ebc477, #ffe8ad 46%, #ebc780);
+  border-color: #f9db99;
+  color: #242012;
+}
+:is(#juryScreen,#resultScreen).museum .primary-button:enabled:hover,
+#resultScreen.museum .result-event-link:hover { background: #ffe6aa; box-shadow: 0 5px 16px #f4cd7926; }
+:is(#juryScreen,#resultScreen).museum .secondary-button { border-color: #ffe3a583; }
+:is(#juryScreen,#resultScreen).museum .secondary-button:enabled:hover { background: #efc36714; border-color: var(--accent); }
+
+/* Recessed velvet panels, pools of downlight and a brass-edged mount. */
+:is(#juryScreen,#resultScreen).museum .museum-stage {
+  isolation: isolate;
+  position: relative;
+  float: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  align-items: stretch;
+  width: 100%;
+  height: auto;
+  padding: 15px 3% 12px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid #d5b97858;
+  border-radius: 7px;
+  color: var(--paper);
+  background: linear-gradient(0deg,#10110ecd, transparent 45%),
+    radial-gradient(ellipse at center top,#374d3c,transparent 71%),
+    repeating-linear-gradient(90deg,#ffffff02 0,#ffffff02 1px,#060a090c 2px,#060a090c 4px), #101d17;
+  box-shadow: inset 0 0 55px #010400ca, inset 0 1px 5px #000d, 0 1px #fff3;
+}
+:is(#juryScreen,#resultScreen).museum .museum-stage .museum-label {
+  position: static;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2%;
+  margin: 0;
+  width: 100%;
+  color: var(--accent);
+  text-align: center;
+  font: 800 10px/1.3 Manrope, sans-serif;
+  letter-spacing: .19em;
+  text-transform: uppercase;
+}
+.museum-label::before,.museum-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #dcc4979c);
+}
+.museum-label::after { transform: scaleX(-1); }
+.museum-line {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--places), minmax(0,1fr));
+  justify-content: center;
+  width: min(100%, calc(var(--places) * 235px));
+  margin: 0 auto;
+  gap: 2%;
+}
+.museum .museum-slot {
+  appearance: none;
+  min-width: 0;
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: 0 1px;
+  text-align: center;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: none;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+.museum-glass {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 29px 0 21px;
+}
+.museum-glass::before,.museum-glass::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  transition: opacity .32s;
+}
+.museum-glass::before {
+  top: 11px;
+  width: 17%;
+  height: 2px;
+  border-radius: 50%;
+  background: #fff2ca;
+  box-shadow: 0 0 5px #fff3de, 0 7px 25px 6px #fad87c8c;
+}
+.museum-glass::after {
+  inset: 12px -10% 12px;
+  background: linear-gradient(#ffe8ab4a, transparent),
+    radial-gradient(ellipse at 50% 92%, #fde68c40, transparent 68%);
+  clip-path: polygon(43% 0,57% 0,100% 100%,0 100%);
+  mask-image: radial-gradient(ellipse at top,black 7%,transparent 77%);
+  -webkit-mask-image: radial-gradient(ellipse at top,black 7%,transparent 77%);
+}
+.museum-plinth {
+  position: absolute;
+  bottom: 10px;
+  width: 82%;
+  height: 16px;
+  border-radius: 0 0 45% 45% / 0 0 9px 9px;
+  background: linear-gradient(90deg,#26281f,#71715b 17%,#414633 30%,#171d15 75%,#373929);
+  box-shadow: 0 2px #ad945a, 0 7px 8px #000c;
+}
+.museum-plinth::before {
+  content: "";
+  position: absolute;
+  inset: -29% 0 35%;
+  border-radius: 50%;
+  border: 1px solid #c5ad72;
+  background: radial-gradient(ellipse,#0c100adc,#897e56 59%,#504935 75%);
+}
+.museum-slot .stone-art {
+  position: relative;
+  z-index: 1;
+  width: min(86%, var(--stone-size));
+  transition: transform .28s, filter .28s;
+  filter: saturate(.9) brightness(1.13) drop-shadow(0 6px 6px #000b) drop-shadow(0 0 13px #dce67b33);
+}
+.museum-slot:is(:hover,:focus-visible,[aria-pressed=true]) .stone-art {
+  transform: translateY(-4px) scale(1.065);
+  filter: brightness(1.26) saturate(1.08) drop-shadow(0 7px 8px #0009) drop-shadow(0 0 17px #e4ff7b55);
+}
+.museum-slot[aria-pressed=true] .museum-plaque strong { color: var(--accent); }
+.museum-plaque {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 1px;
+  min-height: 64px;
+  padding-top: 6px;
+  color: var(--secondary);
+  font: 600 12px/1.35 Manrope, sans-serif;
+}
+.museum-plaque strong {
+  color: var(--paper);
+  font: 800 clamp(16px,1.48vw,21px)/1.07 Condensed, sans-serif;
+  text-wrap: balance;
+  margin-bottom: 3px;
+}
+.museum-plaque small { font-size: 11px; letter-spacing: .035em; color: var(--accent); }
+.museum .museum-empty {
+  width: min(90%, var(--stone-size));
+  aspect-ratio: 1;
+  font: 400 clamp(26px,3vw,48px)/1 Georgia,serif;
+  display: grid;
+  place-items: center;
+  color: #e8d4a396;
+}
+.museum .vacant :is(.museum-plinth,.museum-plaque strong) { opacity: .63; }
+.museum .vacant .museum-glass::before,.museum .vacant .museum-glass::after { opacity: .26; }
+.museum .museum-remove {
+  position: absolute;
+  top: 13px;
+  right: 3px;
+  color: var(--accent);
+  font: 500 20px/1 Manrope, sans-serif;
+}
+.museum .museum-caption {
+  text-align: center;
+  font: 600 12px/1.4 Manrope, sans-serif;
+  margin: 13px 0 0;
+  color: var(--secondary);
+}
+
+/* Selection for older saves. */
+#juryScreen.museum .jury-card {
+  grid-template-columns: minmax(0,.85fr) minmax(0,1fr);
+  grid-template-areas: "banner banner" "title stage" "intro stage" "catalogue stage" "catalogue estimate" "catalogue submit";
+  grid-template-rows: auto auto auto 1fr auto auto;
+}
+#juryScreen.museum .event-arrival-banner {
+  grid-area: banner;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding: 0 0 var(--step);
+  margin: 0;
+  gap: 6px 14px;
+  border-color: var(--rule);
+}
+#juryScreen.museum .event-arrival-banner span { display: block; font-size: 10px; }
+#juryScreen.museum .event-arrival-banner strong { font: 800 21px/1 Condensed, sans-serif; letter-spacing: .055em; }
+#juryScreen.museum .event-arrival-banner small { margin-left: auto; font-size: 12px; }
+#juryScreen.museum #juryTitle { grid-area: title; font-size: clamp(32px,3.2vw,46px); }
+#juryScreen.museum #juryDescription {
+  grid-area: intro;
+  margin: 0;
+  color: var(--secondary);
+  font-size: 14px;
+}
+#juryScreen.museum #juryList {
+  grid-area: catalogue;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  grid-auto-rows: min-content;
+  gap: 8px;
+  max-height: clamp(195px,43dvh,470px);
+  padding: 5px;
+  margin: -5px;
+  scrollbar-color: #ac935c transparent;
+  touch-action: pan-y pinch-zoom;
+}
+#juryScreen.museum .stone-card {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  gap: 14px;
+  font-size: 15px;
+  grid-template-columns: 48px minmax(0,1fr);
+}
+#juryScreen.museum .stone-card strong { padding-right: 21px; }
+#juryScreen.museum .stone-card .stone-art { width: 48px; }
+#juryScreen.museum .stone-card.selected,
+#juryScreen.museum .stone-card:enabled:hover {
+  background: linear-gradient(100deg,#fde2a319,#ffe6a00b);
+  border-color: #ebc97e9f;
+}
+#juryScreen.museum .museum-stage { grid-area: stage; }
+.museum-estimate { grid-area: estimate; }
+.museum-subtotal,.museum-split {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.museum-subtotal span,.museum-split span {
+  color: var(--secondary);
+  font: 800 10px/1.32 Manrope, sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.museum-subtotal strong { color: var(--accent); font: 800 27px/1 Condensed,sans-serif; }
+.museum-split { margin-block: 9px; border-block: 1px solid var(--rule); padding: 8px 0; }
+.museum-split > div { display: grid; gap: 3px; }
+.museum-split b { font-size: 17px; line-height: 1; }
+.museum-estimate p { margin: 0; font-size: 13px; line-height: 1.44; color: var(--secondary); min-height: 2.88em; }
+#juryScreen.museum .jury-footer { grid-area: submit; margin: 0; }
+#juryScreen.museum .jury-footer span { font-size: 18px; color: var(--accent); }
+#juryScreen.museum #juryButton { flex: 1; }
+#juryScreen.museum.curated .jury-card {
+  --stone-size: clamp(102px,18dvh,185px);
+  grid-template-columns: minmax(0,1.36fr) minmax(0,.89fr);
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-areas: "banner banner" "stage title" "stage intro" "stage estimate" "stage submit";
+}
+#juryScreen.museum.curated #juryList { display: none; }
+#juryScreen.museum.curated .museum-glass { align-items: end; }
+#juryScreen.museum.curated .museum-stage { align-self: center; padding-block: 28px; }
+#juryScreen.museum.curated .museum-stage .museum-caption { margin-top: 23px; }
+
+/* Award and itemised verdict. */
+#resultScreen.museum .result-card {
+  grid-template-columns: minmax(0,1.22fr) minmax(0,.92fr);
+  grid-template-areas: "kicker score" "title score" "stage ledger" "story ledger" "verdict verdict" "actions actions";
+  grid-template-rows: auto auto minmax(0,auto) 1fr auto auto;
+}
+#resultScreen.museum #resultKicker {
+  grid-area: kicker;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 -7px;
+}
+#resultScreen.museum #resultKicker::after {
+  content: "";
+  width: 82px;
+  height: 1px;
+  background: linear-gradient(90deg, #f8d898b0, transparent);
+}
+#resultScreen.museum #resultTitle { grid-area: title; }
+#resultScreen.museum .score-ring {
+  grid-area: score;
+  align-self: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+}
+#resultScreen.museum .score-ring strong {
+  color: #ffdf97;
+  font: 800 clamp(56px,8.8dvh,82px)/.95 Condensed,sans-serif;
+  letter-spacing: -.019em;
+  text-shadow: 0 0 32px #fed07c36;
+}
+#resultScreen.museum .score-ring span { letter-spacing: .12em; }
+#resultScreen.museum .museum-stage { grid-area: stage; }
+#resultScreen.museum #resultText {
+  grid-area: verdict;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--paper);
+  margin: 0;
+  padding-left: 14px;
+  border-left: 2px solid #e6c676;
+  text-wrap: pretty;
+}
+#resultScreen.museum .museum-story { grid-area: story; }
+.museum-story h3 {
+  font: 800 11px/1.3 Manrope,sans-serif;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: .147em;
+  margin: 0 0 6px;
+}
+.museum-story p { margin: 0; font-size: 14px; line-height: 1.52; color: var(--secondary); text-wrap: pretty; }
+#resultScreen.museum #resultStats {
+  grid-area: ledger;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  margin: 0;
+  padding: 8px 0 0;
+  align-self: stretch;
+  border-color: var(--rule);
+}
+#resultScreen.museum #resultStats > div {
+  display: grid;
+  grid-template-columns: minmax(0,1.5fr) minmax(0,1.24fr) minmax(59px,auto);
+  gap: 12px;
+  align-items: center;
+  border: none;
+  padding: 5px 0;
+}
+#resultScreen.museum #resultStats span {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--paper);
+  line-height: 1.24;
+  font-weight: 650;
+}
+#resultScreen.museum #resultStats strong {
+  font: 800 16px/1.04 Manrope,sans-serif;
+  color: var(--paper);
+  text-align: right;
+}
+#resultStats i {
+  height: 4px;
+  border-radius: 2px;
+  background: #d3cb9930;
+  overflow: hidden;
+}
+#resultStats i::before {
+  content: "";
+  display: block;
+  width: var(--points);
+  height: 100%;
+  border-radius: 2px;
+  transform-origin: left;
+  background: linear-gradient(90deg, #a9884c, #f9db97);
+}
+.museum-scoring {
+  margin: 9px 0 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.42;
+}
+.museum-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid var(--rule);
+  padding-top: var(--step);
+}
+#resultScreen.museum .result-event-invite {
+  justify-content: flex-start;
+  flex: 1 1 275px;
+  min-width: 0;
+  margin: 0;
+}
+#resultScreen.museum .result-event-invite img { filter: grayscale(1) sepia(.47) brightness(1.43); width: 42px; height: auto; }
+#resultScreen.museum .result-event-invite strong { font-size: 15px; }
+#resultScreen.museum .result-event-invite span { font-size: 11px; }
+#resultScreen.museum .museum-actions > :is(button,a) { width: auto; flex: 0 0 auto; max-width: 100%; }
+
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes unveil { from { opacity: .2; transform: translateY(8px) scale(.93); } }
+  @keyframes tally { from { transform: scaleX(.05); } }
+  .museum.visible .museum-slot .stone-art { animation: unveil .24s ease-out backwards; }
+  .museum.visible #resultStats i::before { animation: tally .53s ease-out backwards; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .museum .museum-slot .stone-art { transition: none; }
+  .museum-slot:is(:hover,:focus-visible,[aria-pressed=true]) .stone-art { transform: none; }
+}
+@media (min-width:761px) and (max-width:980px) {
+  :is(#juryScreen,#resultScreen).museum { --inset: 20px; --step: 13px; }
+  :is(#juryScreen,#resultScreen).museum .museum-plaque strong { font-size: 17px; }
+  #resultScreen.museum .museum-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px 16px; }
+  #resultScreen.museum .result-event-invite { grid-area: auto; }
+  #resultScreen.museum .museum-actions > :is(button,a) { grid-area: auto; }
+}
+@media (max-width:760px) {
+  :is(#juryScreen,#resultScreen).museum {
+    --step: 13px;
+    --title: clamp(31px,8.5vw,41px);
+    --inset: clamp(14px,4vw,25px);
+    --stone-size: clamp(76px,21vw,118px);
+    padding: calc(12px + var(--safe-t)) calc(10px + var(--safe-r))
+      calc(12px + var(--safe-b)) calc(10px + var(--safe-l));
+  }
+  :is(#juryScreen,#resultScreen).museum > div { gap: var(--step); }
+  #juryScreen.museum .jury-card,
+  #juryScreen.museum.curated .jury-card {
+    --stone-size: clamp(76px,21vw,118px);
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "banner" "title" "intro" "stage" "catalogue" "estimate" "submit";
+  }
+  #juryScreen.museum.curated .jury-card { grid-template-areas: "banner" "title" "intro" "stage" "estimate" "submit"; }
+  #juryScreen.museum #juryTitle { font-size: clamp(27px,7vw,34px); }
+  #juryScreen.museum .event-arrival-banner {
+    display: flex;
+    gap: 6px 10px;
+    padding-bottom: 10px;
+  }
+  #juryScreen.museum .event-arrival-banner :is(span,small) { font-size: 10px; }
+  #juryScreen.museum .event-arrival-banner strong { font-size: 17px; }
+  #juryScreen.museum .event-arrival-banner small { margin-left: 0; }
+  #juryScreen.museum #juryDescription { font-size: 12px; line-height: 1.38; }
+  #juryScreen.museum #juryList { max-height: clamp(143px,26dvh,300px); gap: 6px; }
+  #juryScreen.museum .stone-card { padding: 9px; font-size: 14px; grid-template-columns: 39px minmax(0,1fr); gap: 8px; }
+  #juryScreen.museum .stone-card .stone-art { width: 39px; }
+  #juryScreen.museum .stone-card small { font-size: 10.5px; line-height: 1.28; }
+  :is(#juryScreen,#resultScreen).museum .museum-stage,
+  #juryScreen.museum.curated .museum-stage { padding: 10px 6px; }
+  :is(#juryScreen,#resultScreen).museum .museum-stage .museum-label { font-size: 8px; gap: 6px; }
+  .museum .museum-glass { padding: 18px 0 14px; }
+  #juryScreen.museum:not(.curated) { --step: 9px; }
+  #juryScreen.museum:not(.curated) #juryList { max-height: clamp(143px,23dvh,300px); }
+  .museum .museum-glass::before { top: 8px; }
+  .museum .museum-plinth { bottom: 8px; height: 10px; }
+  .museum .museum-plaque { min-height: 54px; font-size: 11px; }
+  .museum .museum-plaque strong { font-size: 15px; }
+  .museum .museum-plaque small { font-size: 10px; letter-spacing: 0; }
+  .museum .museum-remove { font-size: 16px; right: 2px; top: 3px; }
+  .museum .museum-caption, #juryScreen.museum.curated .museum-stage .museum-caption { font-size: 11px; margin-top: 7px; }
+  .museum .museum-subtotal strong { font-size: 23px; }
+  .museum .museum-split { padding: 7px 0; margin: 7px 0; }
+  .museum .museum-split span { font-size: 9px; letter-spacing: .035em; }
+  .museum .museum-split b { font-size: 15px; }
+  .museum .museum-estimate p { font-size: 12px; }
+  #resultScreen.museum .result-card {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-areas: "kicker" "title" "score" "stage" "verdict" "story" "ledger" "actions";
+    grid-template-rows: auto;
+    text-align: left;
+  }
+  #resultScreen.museum #resultKicker { margin-bottom: -6px; font-size: 10px; }
+  #resultScreen.museum .score-ring { justify-content: flex-start; }
+  #resultScreen.museum .score-ring strong { font-size: 46px; }
+  #resultScreen.museum #resultText,.museum .museum-story p { font-size: 13px; }
+  #resultScreen.museum #resultStats { padding: 6px 0 0; }
+  #resultScreen.museum #resultStats > div { grid-template-columns: 1.52fr 1fr 54px; gap: 7px; padding: 5px 0; }
+  #resultScreen.museum #resultStats strong { font-size: 14px; }
+  #resultScreen.museum #resultStats span { font-size: 12px; }
+  #resultScreen.museum .museum-actions { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; border: 0; padding: 0; }
+  #resultScreen.museum .museum-actions > * { grid-area: auto; }
+}
+@media (min-width:761px) and (max-height:590px) {
+  :is(#juryScreen,#resultScreen).museum { --step: 10px; --inset: 17px; --stone-size: 70px; --title: 33px; }
+  #juryScreen.museum.curated .jury-card { --stone-size: 87px; }
+  #juryScreen.museum .event-arrival-banner strong { font-size: 16px; }
+  #juryScreen.museum #juryTitle { font-size: 27px; }
+  #juryScreen.museum #juryDescription, .museum .museum-estimate p { font-size: 12px; }
+  #juryScreen.museum #juryList { max-height: 171px; }
+  #juryScreen.museum .stone-card { padding: 7px 9px; }
+  #juryScreen.museum .stone-card small { font-size: 10px; }
+  #juryScreen.museum .jury-footer { flex-direction: row; }
+  #juryScreen.museum.curated .museum-stage { padding-block: 16px; }
+  #resultScreen.museum #resultStats > div { padding: 3px 0; }
+  #resultScreen.museum .museum-actions > * { grid-area: auto; }
+  .museum .museum-caption { margin-top: 5px; }
+  .museum .museum-glass { padding-block: 15px; }
+  .museum .museum-plinth { bottom: 7px; height: 11px; }
+  .museum .museum-split { margin-block: 5px; padding-block: 6px; }
+}
+@media (max-width:340px) {
+  .museum .museum-split { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #resultScreen.museum #resultStats > div { grid-template-columns: 1fr auto; }
+  #resultScreen.museum #resultStats i { display: none; }
+  .museum .museum-line { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .museum .museum-slot { grid-template-columns: 42% 58%; grid-template-rows: auto; align-items: center; }
+  .museum .museum-plaque { text-align: left; justify-items: start; padding: 0 6px; }
+  #resultScreen.museum .result-event-invite img { width: 28px; }
+}
