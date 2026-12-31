@@ -16,7 +16,7 @@
   <link rel="preload" href="./art/menu.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./fonts/Condensed.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./panels.css">
-  <link rel="stylesheet" href="./theme.css?rev=46">
+  <link rel="stylesheet" href="./theme.css?rev=49">
   <link rel="icon" href="./icon-192.png">
   <title>Lovec vltavínů: Na zelené vlně</title>
 </head>
@@ -49,6 +49,7 @@
     </div>
     <div id="dangerBanner" class="danger-banner hidden"><span>⚠</span><strong id="dangerText">VE SVĚTLE</strong></div>
     <div id="walkHelp"><span><kbd>WASD</kbd> Pohyb</span><button type="button" id="mainAction"><svg class="ic ic-radar" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 9-9"/></svg><b id="mainVerb">Radar</b> <kbd>Mezerník</kbd></button><span><kbd>Shift</kbd> Sprint</span><span class="orbitHelp"><kbd>Q E</kbd> Kamera</span></div>
+    <canvas id="azimuth" width="720" height="76" aria-hidden="true"></canvas>
     <div id="compassBar" aria-hidden="true"></div>
     <div id="combo" class="combo hidden">KOMBO ×2</div>
     <div id="hint" class="hint hidden">Rozhlédni se po okolí</div>
@@ -284,16 +285,17 @@
 <script src="./actors.js?rev=45"></script>
 <script src="./drivers.js"></script>
 <script src="./sound.js?rev=45"></script>
-<script src="./field3d/engine.js?rev=46"></script>
-<script src="./field3d/mocap.js?rev=46"></script>
-<script src="./field3d/motion.js?rev=46"></script>
-<script src="./field3d/cast.js?rev=46"></script>
-<script src="./field3d/places.js?rev=46"></script>
-<script src="./field3d/motors.js?rev=46"></script>
-<script src="./field3d/land.js?rev=46"></script>
-<script src="./field3d/paths.js?rev=46"></script>
-<script src="./field3d/river.js?rev=46"></script>
-<script src="./field3d/scene.js?rev=46"></script>
-<script src="./game.js?rev=46"></script>
+<script src="./field3d/engine.js?rev=49"></script>
+<script src="./field3d/mocap.js?rev=49"></script>
+<script src="./field3d/motion.js?rev=49"></script>
+<script src="./field3d/cast.js?rev=49"></script>
+<script src="./field3d/places.js?rev=49"></script>
+<script src="./field3d/motors.js?rev=49"></script>
+<script src="./field3d/land.js?rev=49"></script>
+<script src="./field3d/paths.js?rev=49"></script>
+<script src="./field3d/river.js?rev=49"></script>
+<script src="./field3d/optics.js?rev=49"></script>
+<script src="./field3d/scene.js?rev=49"></script>
+<script src="./game.js?rev=49"></script>
 </body>
 </html>
