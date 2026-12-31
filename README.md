@@ -1,5 +1,13 @@
 # Lovec vltavínů: Na zelené vlně — Reborn 5.4.2
 
+## Lidé v krajině · sestavení 45
+
+Lovec při změně směru brzdí a přenáší váhu. Při běhu se mění délka kroku, pohyb paží i poloha batohu. Když sebere vltavín na poli, skloní se, poklekne a prohlédne si nález. Pohyb hráče tuto krátkou animaci kdykoli přeruší. V režimu omezeného pohybu se pokleknutí vynechá.
+
+Václav a lesník se při setkání otočí a pozdraví. Hlídky se rozhlížejí, dávají prostor pro průchod a po ztrátě kontaktu se vracejí na trasu. Franta na Malši nese složku a při pronásledování uhýbá. Karel se po sprintu zastaví a opře o kolena. Hlasy ani dialogy se nepřehrávají. Zvuk došlapu se řídí povrchem, rychlostí, vzdáleností a stranou kroku.
+
+Hra používá fotografické pózy v 2D pohledu shora, stín podle siluety a směrové osvětlení. Podoba postav vychází z původních herních archů. Podklady pro nové pózy a portréty jsou v [dokumentaci postav](docs/POSTAVY.md).
+
 ## Traktor a auto · sestavení 44
 
 Traktor v Chlumu jezdí podél dvou brázd. Na souvrati zpomalí, plynule zatočí a při výjezdu znovu zrychlí. Při práci zůstávají v půdě stopy pneumatik. Auto u Malše projíždí mezi indiciemi a obrací se mimo viditelnou část nábřeží. Obě vozidla zohledňují polohu a směr pohybu chodce. Nechte jim prostor k zabrzdění. Po uvolnění cesty řidič krátce počká a rozjede se. Dotyk se stojícím vozidlem neodebere nález.

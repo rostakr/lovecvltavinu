@@ -19,6 +19,9 @@
       this.paused = false;
       this.level = -1;
       this.foot = 1;
+      this.footprints = new WeakMap();
+      this.soles = [];
+      this.strapIn = 3;
       this.lastStep = this.lastHover = this.lastAlert = -1;
       document.addEventListener("visibilitychange", () => this.sync());
       window.addEventListener("pagehide", () => this.silence());
@@ -58,6 +61,8 @@
     setLevel(level) {
       if (level === this.level || !Number.isInteger(level) || level < -1 || level > 4) return;
       this.level = level;
+      this.soles.length = 0;
+      this.footprints = new WeakMap();
       this.stopField();
       this.sync();
     }
@@ -108,6 +113,7 @@
     stopField() {
       clearTimeout(this.timer);
       this.stopVehicle();
+      this.stopSteps();
       if (!this.field) return;
       const t = this.ctx.currentTime;
       this.field.bus.gain.setTargetAtTime(0, t, .07);
@@ -283,22 +289,137 @@
       this.timer = setTimeout(() => this.wildlife(), delay);
     }
 
-    step(run = false) {
-      if (!this.active || this.level < 0) return;
-      const t = this.ctx.currentTime;
-      if (t - this.lastStep < .105) return;
-      this.lastStep = t;
-      this.foot *= -1;
-      const bus = this.pan(.17 * this.foot);
-      const hard = this.level === 4, strength = random(.8, 1) * (run ? 1.34 : 1);
-      const f = random(124, 160) * (hard ? 1.53 : 1);
-      this.sound(bus, t, f, f * .44, .054 * strength, .144, .008);
-      this.sound(bus, t, hard ? 1700 : 680, 230, .144 * strength, .193, .009, true);
-      if (!hard) {
-        const grit = [1350, 3050, 2400, 1950][this.level];
-        this.sound(bus, t + .032, grit, 800, .072 * strength, .208, .031, true);
-        this.sound(bus, t + random(.038, .084), grit * 1.45, grit, .055 * strength, .049, .002, true);
+    // Bake a handful of short sole contacts lazily for the current locality.
+    // Each step then needs only one source, regardless of how much gravel,
+    // sand or leaf litter is displaced.
+    bootPrint(run) {
+      const rate = 24000, clip = this.ctx.createBuffer(1, 7680, rate);
+      const data = clip.getChannelData(0), noise = this.noise.getChannelData(0);
+      const stone = this.level === 4;
+      const roll = run ? random(.026, .042) : random(.051, .079);
+      function knock(at, seconds, hz, amount) {
+        const from = Math.floor(at * rate), length = Math.floor(seconds * rate);
+        const decay = Math.exp(-5 / length), pitch = 2 * Math.PI * hz / rate;
+        let phase = 0, amp = amount;
+        for (let i = 0; i < length; i++) {
+          data[from + i] += Math.sin(phase) * amp * Math.min(1, i / 56);
+          phase += pitch * (1 - .5 * i / length);
+          amp *= decay;
+        }
       }
+      // One band of contact noise, with a separate attack and release.
+      function rub(at, seconds, hz, amount, rise = .1) {
+        const from = Math.floor(at * rate), length = Math.floor(seconds * rate);
+        const start = Math.floor(random(2, noise.length - length));
+        const w = 2 * Math.PI * hz / rate, alpha = .66 * Math.sin(w);
+        const b = alpha / (1 + alpha), a1 = 2 * Math.cos(w) / (1 + alpha);
+        const a2 = (alpha - 1) / (1 + alpha), peak = length * rise;
+        const gain = amount * .45 / Math.sqrt(b);
+        let prev = 0, last = 0;
+        for (let i = 0; i < length; i++) {
+          const n = start + i;
+          const sample = b * (noise[n] - noise[n - 2]) + a1 * last + a2 * prev;
+          prev = last; last = sample;
+          const env = i < peak ? i / peak : (length - i) / (length - peak);
+          data[from + i] += sample * env * env * gain;
+        }
+      }
+      // The heel lands on the animation event. The forefoot follows as
+      // weight transfers forward, more rapidly in a run.
+      knock(0, .134, stone ? 167 : 117, .48);
+      rub(0, .119, stone ? 890 : 340, .62);
+      knock(roll, .116, stone ? 122 : 92, .21);
+      rub(roll, .119, stone ? 1550 : 615, .31);
+      if (this.level === 0) { // Chlum: damp, newly turned soil
+        rub(.008, .173, 630, .36, .24);
+        rub(roll + .03, .14, 1310, .13, .52);
+        knock(roll + .096, .039, random(365, 550), .058);
+      } else if (this.level === 1) { // Ločenice: a sliding layer of fine sand
+        rub(.005, .205, 2550, .32, .21);
+        rub(roll + .033, .144, 4320, .125, .38);
+      } else if (this.level === 2) { // Nesměň: needles and brittle leaves
+        rub(.002, .191, 1710, .22, .18);
+        for (let i = 0; i < 13; i++) rub(random(0, .13), random(.012, .044), random(1950, 6200), .25);
+        knock(.063, .029, random(890, 1450), .09);
+      } else if (this.level === 3) { // Besednice: loose stones in the spoil
+        rub(.01, .144, 1160, .34);
+        for (let i = 0; i < 7; i++) {
+          const offset = random(.016, .15), f = random(720, 2100);
+          rub(offset, .04, f * 1.7, .28);
+          knock(offset, .032, f, .076);
+        }
+      } else { // Malše: hard soles on paving, short façade reflection
+        rub(.001, .037, 2670, .47);
+        knock(.004, .048, 496, .174);
+        rub(.044, .079, 970, .18);
+      }
+      return clip;
+    }
+
+    stopSteps() {
+      if (!this.stepsBus) return;
+      const t = this.ctx.currentTime;
+      this.stepsBus.gain.setTargetAtTime(0, t, .003);
+      this.stepsBus.gain.setValueAtTime(0, t + .02);
+      this.stepsBus = null;
+      this.lastStep = -1;
+    }
+
+    landing(run, speed, side, pan, distance = 0, npc = false) {
+      const c = this.ctx, t = c.currentTime, pace = Math.min(1, speed / 290);
+      if (!this.stepsBus) {
+        this.stepsBus = c.createGain();
+        this.stepsBus.connect(this.master);
+      }
+      const bus = this.pan(pan, this.stepsBus);
+      const source = c.createBufferSource(), gain = c.createGain();
+      const variant = (run ? 4 : 0) + (side > 0 ? 2 : 0) + Math.floor(random(0, 2));
+      source.buffer = this.soles[variant] ||= this.bootPrint(run);
+      source.playbackRate.value = random(.93, 1.035) + pace * .08 + side * .016;
+      const strength = (.085 + .055 * pace + (run ? .019 : 0)) * random(.86, 1.04);
+      gain.gain.value = strength;
+      if (npc) {
+        const range = run ? 435 : 335;
+        const near = 1 / Math.hypot(1, distance / 84);
+        gain.gain.value *= .67 * near * (1 - (distance / range) ** 2) ** 2;
+        const low = c.createBiquadFilter();
+        low.type = "lowpass";
+        low.Q.value = .56;
+        low.frequency.value = 550 + near * 5250;
+        source.connect(low).connect(gain);
+      } else {
+        source.connect(gain);
+        if (--this.strapIn <= 0) {
+          this.strapIn = Math.floor(random(3, run ? 6 : 9));
+          // Fabric brushes the jacket, then the pack strap settles.
+          this.sound(bus, t + .016, 1110, 3190, .033, .15, .043, true);
+          this.sound(bus, t + .094, 2510, 830, .019, .142, .023, true);
+        }
+      }
+      gain.connect(bus);
+      source.start(t + distance / 13800);
+    }
+
+    step(run = false, speed = run ? 290 : 175, side = 0) {
+      if (!this.active || !this.field || this.level < 0 || !Number.isFinite(speed) || speed <= 0) return;
+      const t = this.ctx.currentTime;
+      if (t - this.lastStep < .075) return;
+      this.lastStep = t;
+      this.foot = Math.sign(side) || -this.foot;
+      this.landing(run, speed, this.foot, .15 * this.foot);
+    }
+
+    // Called after advancing a pedestrian's gait. Keep the audible plant
+    // index outside the saved game, and never replay steps missed at distance.
+    npcStep(actor, dx, dy, speed = actor?.speed, cycle = Math.floor(actor?.motionPhase / Math.PI)) {
+      if (!this.active || !this.field || this.level < 0 || !actor || typeof actor !== "object"
+          || actor.active === false || actor.moving === false || !Number.isFinite(cycle)
+          || !Number.isFinite(speed) || speed < 5 || this.footprints.get(actor) === cycle) return;
+      this.footprints.set(actor, cycle);
+      const run = speed > 136, distance = Math.hypot(dx, dy);
+      if (!(distance < (run ? 435 : 335))) return;
+      const pan = .87 * dx / Math.hypot(45, distance);
+      this.landing(run, speed, cycle % 2 ? 1 : -1, pan, distance, true);
     }
 
     play(name) {
