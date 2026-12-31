@@ -1,7 +1,7 @@
 /* Photographic actor atlases. Positions are ground contacts, angles are in radians. */
 (() => {
   'use strict';
-  const names = ['hunter', 'people', 'tractor', 'machines', 'car', 'standing', 'stride'];
+  const names = ['hunter', 'people', 'tractor', 'machines', 'car', 'standing', 'stride', 'dash', 'locals', 'search', 'franta'];
   const images = {};
   const ready = Promise.all(names.map(name => new Promise(resolve => {
     const img = images[name] = new Image();
@@ -160,35 +160,114 @@
     falloff(ctx, 0, 0, width, depth, 'rgba(4,6,5,.88)');
   }
 
-  function person(ctx, type, h, angle, step, moving) {
-    const sin = Math.sin(angle), left = Math.cos(angle) < 0;
+  // Boot contacts for the run, reach / kneel / inspect and local gestures.
+  // Pivots sit under the hips, even when the figure leans or a foot is airborne.
+  const run = [
+    [[28,18,376,380,206,375],[494,18,249,380,604,383],[847,16,351,389,1023,390]],
+    [[95,426,222,396,207,788],[512,426,221,377,619,780],[935,430,221,381,1035,782]],
+    [[77,836,242,409,196,1219],[503,836,218,409,615,1226],[913,829,223,415,1024,1219]]
+  ];
+  const pickup = [
+    [[61,44,274,372,179,401],[468,113,272,302,563,392],[904,20,282,399,1012,400]],
+    [[111,427,218,402,210,804],[505,477,244,357,607,772],[949,420,211,410,1051,806]],
+    [[64,843,260,409,163,1227],[470,900,267,350,567,1220],[902,830,253,420,1014,1226]]
+  ];
+  const localRows = { farmer:0, ranger:1, rival:2, digger:3 };
+  const locals = [
+    [[73,1,234,364,182,339],[429,2,225,358,534,339],[775,3,226,357,893,352]],
+    [[77,365,233,358,185,703],[427,365,225,358,537,697],[778,365,229,358,894,713]],
+    [[73,723,220,362,178,1061],[419,723,234,361,537,1055],[798,752,201,323,895,1066]],
+    [[83,1086,227,361,185,1419],[424,1084,226,358,531,1414],[781,1084,232,361,889,1435]]
+  ];
+
+  function person(ctx, type, h, angle, step, moving, actor={}) {
+    const player = type === 'player', franta = actor.name === 'franta' || actor.arrivalFranta;
+    const heading = Number.isFinite(actor.bodyAngle) ? actor.bodyAngle : angle;
+    const sin = Math.sin(heading), left = Math.cos(heading) < 0;
     const dir = Math.abs(sin) > .705 ? (sin > 0 ? 1 : 2) : 0;
     const frame = moving ? Math.round(phase(step) * 4 / tau) % 4 : 1;
     const passing = frame % 2 === 1;
     let flip = dir === 0 && left;
-    const lift = moving ? Math.sin(step) ** 2 : 0;
-    contact(ctx, h * (dir ? .25 : .36 - .14 * lift), h * .09);
-    ctx.translate(dir && moving ? h * Math.cos(step) * .013 : 0, -h * .013 * lift);
-    if (type === 'player' && loaded('stride') && Math.abs(sin) > .383 && Math.abs(sin) < .924) {
-      const pose = diagonal[sin > 0 ? 0 : 1][passing ? 1 : 0];
-      sprite(ctx, 'stride', pose, h / (pose[5] - pose[1] - 6), left);
+    const diagonalView = Math.abs(sin) > .383 && Math.abs(sin) < .924;
+    const fast = moving && (player ? actor.running : actor.dashTime > 0 || franta);
+    const row = localRows[type];
+    const gestures = loaded('locals') && row !== undefined && !franta;
+    const resting = type === 'rival' && actor.stunTimer > .12;
+    const greeting = (type === 'ranger' || type === 'farmer') && actor.greeting > .19 && !moving;
+    const watching = type === 'digger' && !moving && actor.behavior === 'look' && Math.sin(angle)>0;
+    let atlas, pose, pixels;
+    if (player && actor.reach > 0 && loaded('search')) {
+      const stage = actor.reach > .76 ? 0 : actor.reach > .39 ? 1 : 2;
+      atlas = 'search';
+      pose = pickup[dir][stage];
+      pixels = dir === 2 ? 462 : 444;
+    } else if (player && fast && loaded('dash')) {
+      atlas = 'dash';
+      pose = run[dir][passing ? 1 : frame];
+      flip = !dir ? left : frame===3 || (dir===2 && frame===2);
+      pixels = dir===0 ? 403 : 414;
+    } else if (franta && loaded('franta')) {
+      atlas = 'franta';
+      pose = escapeRun[dir][passing ? 1 : frame];
+      pixels = (pose[5]-pose[1]) / (moving ? .94 : .99);
+    } else if (gestures && (greeting || resting || watching)) {
+      atlas = 'locals';
+      pose = locals[row][2];
+      pixels = resting ? 365 : 340;
+      flip = left;
+    } else if (player && moving && loaded('stride') && diagonalView) {
+      atlas = 'stride';
+      pose = diagonal[sin > 0 ? 0 : 1][passing ? 1 : 0];
+      pixels = pose[5] - pose[1] - 6;
+      flip = left;
+    } else if (gestures && diagonalView && moving && !passing) {
+      atlas = 'locals';
+      pose = locals[row][sin>0 ? 0 : 1];
+      pixels = pose[5]-pose[1]-3;
+      flip = left;
     } else if (frame === 2 && !dir && longStride[type] && loaded('stride')) {
-      const pose = longStride[type];
-      sprite(ctx, 'stride', pose, h / (pose[5] - pose[1]), type === 'digger' ? !flip : flip);
-    } else if (type === 'player') {
-      // Mirror the same model for alternating right/left vertical strides.
-      if (dir && frame === 2) flip = true;
-      const pose = walk[dir][frame];
-      const pixels = dir === 0 ? 370 : dir === 1 && frame === 1 ? 374 : 390;
-      sprite(ctx, 'hunter', pose, h / pixels, flip);
+      atlas = 'stride';
+      pose = longStride[type];
+      pixels = pose[5] - pose[1];
+      if (type === 'digger') flip=!flip;
+    } else if (player) {
+      if (dir && (frame===2 || frame===3)) flip = true;
+      atlas = 'hunter';
+      pose = walk[dir][frame];
+      pixels = dir===0 ? 370 : dir===1 && frame===1 ? 374 : 390;
     } else {
       const idle = still[type] && loaded('standing') && (passing || !people[type]);
-      const pose = idle ? still[type][dir] : (people[type] || people.ranger)[dir];
-      if (dir && moving && frame === 2) flip = true;
-      const height = pose[5] - pose[1];
-      sprite(ctx, idle ? 'standing' : type === 'digger' ? 'stride' : 'people', pose, h / height, flip);
+      atlas = idle ? 'standing' : type === 'digger' ? 'stride' : 'people';
+      pose = idle ? still[type][dir] : (people[type] || people.ranger)[dir];
+      if (dir && (frame===2 || frame===3)) flip = true;
+      pixels = pose[5] - pose[1] - 5;
     }
+    if (!loaded(atlas)) return;
+    const scale = h / pixels;
+    const info = {angle:heading,step,moving,type};
+    const img = images[atlas];
+    PersonLight.ground(ctx,img,pose,scale,flip,h,light,info);
+    // Stance is anchored to the ground. Only shift the centre of mass between
+    // plants. Do not keep bobbing when the player pushes against a wall.
+    if (!light.reduced) {
+      const t = actor.animTime ?? actor.habits?.clock ?? light.time;
+      const breath = Math.sin(t * (resting ? 6.3 : 2.12) + (actor.x||0)*.023);
+      const lift = moving ? Math.sin(step)**2 * (fast ? .032 : .014) : 0;
+      const sway = moving ? Math.cos(step)*sin*.014 : breath*.004;
+      ctx.translate(h*sway, -h*lift);
+      if (!moving && !actor.reach) ctx.scale(1,1+breath*(resting ? .012 : .005));
+      if (moving) ctx.rotate((actor.lean||0) * .028 * Math.cos(heading));
+    }
+    sprite(ctx,atlas,pose,scale,flip);
+    PersonLight.finish(ctx,img,pose,scale,flip,h,light,info);
   }
+
+  // Franta keeps his document folder under his right arm.
+  const escapeRun = [
+    [[34,5,323,390,209,385],[560,2,110,403,613,395],[896,7,330,389,1025,379]],
+    [[128,419,197,403,220,817],[534,419,181,401,626,810],[945,419,194,403,1037,816]],
+    [[106,835,213,401,215,1226],[536,836,183,408,626,1234],[927,835,199,407,1027,1232]]
+  ];
 
   // Apply the stored axle angle on every draw, including at a standstill.
   // The near wheel in a 3/4 view projects to an ellipse. Steering changes its
@@ -367,7 +446,7 @@
     ctx.translate(x, y);
     if (type === 'excavator') excavator(ctx, height, angle, step, moving);
     else if (type === 'tractor' || type === 'car') vehicle(ctx, type, height, angle, step, moving, speed, drive);
-    else person(ctx, type, height, angle, step, moving);
+    else person(ctx, type, height, angle, step, moving, drive);
     ctx.restore();
   }
   window.Actors = Object.freeze({ draw, ready, setLighting });

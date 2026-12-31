@@ -1,5 +1,12 @@
-const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-44";
+const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-45";
 const CORE = [
+  "./portrait-light.js",
+  "./people.js",
+  "./art/actors/dash.webp",
+  "./art/actors/locals.webp",
+  "./art/actors/search.webp",
+  "./art/actors/faces.webp",
+  "./art/actors/franta.webp",
   "./actors.js",
   "./drivers.js",
   "./air.js",
@@ -56,7 +63,7 @@ self.addEventListener("fetch", e => {
   // A previous worker may still control the first page after an update.
   const script = url.pathname.split("/").pop();
   const entry = new URL(["sound.js","actors.js"].includes(script) ? "./"+script : "./game.js", self.location.href);
-  const currentScript = url.origin === entry.origin && url.pathname === entry.pathname && url.search === "?rev=44";
+  const currentScript = url.origin === entry.origin && url.pathname === entry.pathname && url.search === "?rev=45";
   const key = currentScript ? entry.href : e.request;
   const core = currentScript || CORE.some(path => new URL(path, self.location.href).href === url.href);
   const navigation = e.request.mode === "navigate";
