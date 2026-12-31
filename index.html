@@ -16,14 +16,16 @@
   <link rel="preload" href="./art/menu.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./fonts/Condensed.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./panels.css">
-  <link rel="stylesheet" href="./theme.css">
+  <link rel="stylesheet" href="./theme.css?rev=46">
   <link rel="icon" href="./icon-192.png">
   <title>Lovec vltavínů: Na zelené vlně</title>
 </head>
 <body>
 <main id="app">
+  <canvas hidden aria-hidden="true" id="stage3d"></canvas>
   <canvas id="game" tabindex="0" aria-label="Herní plocha"></canvas>
 
+  <div id="stageWait" hidden role="status"><span>Načítám krajinu…</span></div>
   <section id="hud" class="hud hidden">
     <div class="hud-topbar">
       <div class="mission-panel">
@@ -46,7 +48,7 @@
       <span id="bossPhase">STOPUJ HO</span>
     </div>
     <div id="dangerBanner" class="danger-banner hidden"><span>⚠</span><strong id="dangerText">VE SVĚTLE</strong></div>
-    <div id="walkHelp"><span><kbd>WASD</kbd> Pohyb</span><button type="button" id="mainAction"><svg class="ic ic-radar" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 9-9"/></svg><b id="mainVerb">Radar</b> <kbd>Mezerník</kbd></button><span><kbd>Shift</kbd> Sprint</span></div>
+    <div id="walkHelp"><span><kbd>WASD</kbd> Pohyb</span><button type="button" id="mainAction"><svg class="ic ic-radar" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 9-9"/></svg><b id="mainVerb">Radar</b> <kbd>Mezerník</kbd></button><span><kbd>Shift</kbd> Sprint</span><span class="orbitHelp"><kbd>Q E</kbd> Kamera</span></div>
     <div id="compassBar" aria-hidden="true"></div>
     <div id="combo" class="combo hidden">KOMBO ×2</div>
     <div id="hint" class="hint hidden">Rozhlédni se po okolí</div>
@@ -119,7 +121,7 @@
     </footer>
   </section>
   <section id="journalScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="journalTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="journalClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="journalTitle">Moje sbírka</h2><p id="journalInfo"></p><div id="showcase"></div><div id="catalog"></div></div></section>
-  <section id="settingsScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="settingsClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="settingsTitle">Nastavení</h2><button class="option" type="button" role="switch" aria-checked="true" id="soundOption">Zvuk hry<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="guideOption">Směrová nápověda<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="runOption">Rychlejší chůze<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="fxOption">Filmové efekty<i></i></button></div></section>
+  <section id="settingsScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="settingsClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="settingsTitle">Nastavení</h2><button class="option" type="button" role="switch" aria-checked="true" id="spaceOption">3D prostředí<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="soundOption">Zvuk hry<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="guideOption">Směrová nápověda<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="runOption">Rychlejší chůze<i></i></button><button class="option" type="button" role="switch" aria-checked="true" id="fxOption">Filmové efekty<i></i></button></div></section>
   <section id="routeScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="routeTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="routeClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="routeTitle">Trasa výpravy</h2><div id="locationPhoto"></div><h3 id="locationName"></h3><p id="locationInfo"></p><div class="locationNav"><button type="button" class="round-tool" aria-label="Předchozí lokalita" title="Předchozí lokalita" id="prevLocation"><svg class="ic ic-prev" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l-7 7 7 7"/></svg></button><span id="locationNo"></span><button type="button" class="round-tool" aria-label="Další lokalita" title="Další lokalita" id="nextLocation"><svg class="ic ic-next" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l7 7-7 7"/></svg></button></div></div></section>
   <section id="restartScreen" class="screen transparent" role="dialog" aria-modal="true" aria-labelledby="restartTitle" tabindex="-1"><div class="field-card"><button type="button" class="round-tool" aria-label="Zavřít" title="Zavřít" id="restartClose"><svg class="ic ic-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button><h2 id="restartTitle">Nová výprava</h2><p>Nová výprava nahradí tu rozehranou. Chceš začít znovu od Chlumu?</p><button class="primary-button" id="restartAccept" type="button">Začít znovu</button></div></section>
 
@@ -259,7 +261,7 @@
     <div class="how-card">
       <p class="eyebrow">POHYB + JEDNO AKČNÍ TLAČÍTKO</p><h2 id="howTitle">Jak se hraje</h2>
       <div class="how-grid">
-        <div><b>1</b><strong>Pohyb</strong><p>Mobil: pohybuj se levým joystickem. Na počítači použij WASD nebo šipky a pro sprint drž Shift. Také můžeš klepnout do terénu nebo přímo na odhalený cíl.</p></div>
+        <div><b>1</b><strong>Pohyb</strong><p>Mobil: pohybuj se levým joystickem. Na počítači použij WASD nebo šipky a pro sprint drž Shift. Klepnutím dojdeš k cíli. Ve 3D otáčej kameru tažením nebo klávesami Q a E. Kolečkem měníš vzdálenost, C vrátí pohled za záda.</p></div>
         <div><b>2</b><strong>Radar a akce</strong><p>Radar odhaluje skryté nálezy. U cíle se akce sama změní na sběr, kopání, rozhovor nebo zahrabání. Na klávesnici použij mezerník. R spustí radar i u postavy.</p></div>
         <div><b>3</b><strong>Pozornost</strong><p>Hluk a pobyt ve světle zvyšují pozornost. Při dopadení můžeš přijít o jeden z méně cenných kamenů.</p></div>
         <div><b>4</b><strong>Kombo</strong><p>Rychlé správné nálezy násobí skóre. Vzácný kus kombo prodlouží.</p></div>
@@ -282,6 +284,16 @@
 <script src="./actors.js?rev=45"></script>
 <script src="./drivers.js"></script>
 <script src="./sound.js?rev=45"></script>
-<script src="./game.js?rev=45"></script>
+<script src="./field3d/engine.js?rev=46"></script>
+<script src="./field3d/mocap.js?rev=46"></script>
+<script src="./field3d/motion.js?rev=46"></script>
+<script src="./field3d/cast.js?rev=46"></script>
+<script src="./field3d/places.js?rev=46"></script>
+<script src="./field3d/motors.js?rev=46"></script>
+<script src="./field3d/land.js?rev=46"></script>
+<script src="./field3d/paths.js?rev=46"></script>
+<script src="./field3d/river.js?rev=46"></script>
+<script src="./field3d/scene.js?rev=46"></script>
+<script src="./game.js?rev=46"></script>
 </body>
 </html>

@@ -1,5 +1,34 @@
-const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-45";
+const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-46";
 const CORE = [
+  "./field3d/bark-n.webp",
+  "./field3d/bark.webp",
+  "./field3d/cast.js",
+  "./field3d/engine.js",
+  "./field3d/field-n.webp",
+  "./field3d/field.webp",
+  "./field3d/foliage.webp",
+  "./field3d/land.js",
+  "./field3d/paths.js",
+  "./field3d/light.webp",
+  "./field3d/meadow-n.webp",
+  "./field3d/meadow.webp",
+  "./field3d/mocap.js",
+  "./field3d/mocap.md",
+  "./field3d/motion.js",
+  "./field3d/motors.js",
+  "./field3d/path-n.webp",
+  "./field3d/path.webp",
+  "./field3d/places.js",
+  "./field3d/river.js",
+  "./field3d/rock-n.webp",
+  "./field3d/rock.webp",
+  "./field3d/scene.js",
+  "./field3d/sky.webp",
+  "./field3d/three-license.txt",
+  "./field3d/town-n.webp",
+  "./field3d/town.webp",
+  "./field3d/wood-n.webp",
+  "./field3d/wood.webp",
   "./portrait-light.js",
   "./people.js",
   "./art/actors/dash.webp",
@@ -61,9 +90,10 @@ self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
   // A previous worker may still control the first page after an update.
-  const script = url.pathname.split("/").pop();
-  const entry = new URL(["sound.js","actors.js"].includes(script) ? "./"+script : "./game.js", self.location.href);
-  const currentScript = url.origin === entry.origin && url.pathname === entry.pathname && url.search === "?rev=45";
+  const entry = new URL(url.href);
+  entry.search="";
+  const currentScript = /^\?rev=(?:45|46)$/.test(url.search) &&
+    CORE.some(path => (path.endsWith(".js") || path.endsWith(".css")) && new URL(path,self.location.href).href === entry.href);
   const key = currentScript ? entry.href : e.request;
   const core = currentScript || CORE.some(path => new URL(path, self.location.href).href === url.href);
   const navigation = e.request.mode === "navigate";
