@@ -1510,6 +1510,7 @@ test("Slávie zachová dvě vitríny po načtení a nedovolí vystavit stejný k
   await page.locator("#briefButton").click();
   expect(await hall()).toEqual({slots:["leaf","shard",null],target:2,complete:true});
   await openCase(page,1);
+  await expect(page.locator("#takeStone")).toBeVisible();
   await page.locator("#takeStone").click();
   expect(await hall()).toEqual({slots:["leaf",null,null],target:2,complete:false});
   await placeStone(page,2,1,2);
@@ -1536,6 +1537,7 @@ test("ukázková výstava udělí až 900 bodů za rozmístění a zachová výp
   await expect(page.locator("#briefKicker")).toContainText("UKÁZKOVÁ SBÍRKA");
   await page.locator("#briefButton").click();
   await openCase(page,0);
+  await expect(page.locator("#takeStone")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(page.locator("#caseScreen")).not.toHaveClass(/visible/);
   for (let i=0; i<3; i++) await placeStone(page,i,i,5);
@@ -2546,6 +2548,12 @@ test("výprava na kliknutí, sbírka, bezpečný návrat a obnova po načtení",
   await expect(page.locator("#locationName")).toContainText("Nesměň");
   await page.locator("#nextLocation").click();
   await expect(page.locator("#locationName")).toContainText("Besednice");
+  await expect(page.locator("#visitHall")).toBeHidden();
+  await page.locator("#nextLocation").click();
+  await expect(page.locator("#visitHall")).toBeHidden();
+  await page.locator("#nextLocation").click();
+  await expect(page.locator("#locationName")).toContainText("KD Slavie");
+  await expect(page.locator("#visitHall")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator("#settingsButton").click();
   await page.locator("#runOption").click();

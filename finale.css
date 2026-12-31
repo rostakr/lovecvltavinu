@@ -1,5 +1,5 @@
 /* Exhibition cases and the branches of the Malše investigation */
-#visitHall[hidden],#takeStone[hidden],.inside-hall #heatPill{display:none}
+#routeScreen #visitHall[hidden],#caseScreen #takeStone[hidden]{display:none}
 #caseScreen,#fraudScreen{overflow:auto;align-items:safe center;overscroll-behavior:contain;touch-action:pan-y}
 #caseScreen .field-card{width:min(580px,100%);margin:auto;padding:clamp(16px,3.8vh,32px);max-height:none;overflow:visible}
 #leaveCase{font:400 25px/1 Manrope,sans-serif}
