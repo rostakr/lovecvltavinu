@@ -2475,3 +2475,66 @@ test("traktor zpomalí do oblouku a auto změní směr až mimo nábřeží", as
     expect(run.reloadJump).toBeLessThan(.01);
   }
 });
+
+test("lovec mění chůzi ve sprint a při sběru zaklekne bez zablokování vstupu",async({page})=>{
+  const errors=watchErrors(page);
+  await openDebug(page);
+  await page.evaluate(()=>window.__lovecDebug.startLevel(0));
+  expect(await page.evaluate(()=>window.Actors.ready)).toBe(true);
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("ArrowRight");
+  await page.waitForFunction(()=>window.__lovecDebug.humanSnapshot().player.running);
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.up("Shift");
+  await page.waitForFunction(()=>!window.__lovecDebug.humanSnapshot().player.moving);
+  const stopped=await page.evaluate(()=>window.__lovecDebug.humanSnapshot().player.step);
+  await page.waitForTimeout(140);
+  expect(await page.evaluate(()=>window.__lovecDebug.humanSnapshot().player.step)).toBe(stopped);
+  await page.evaluate(()=>window.__lovecDebug.setPlayer(477,840));
+  await page.keyboard.press("r");
+  await page.keyboard.press("Space");
+  await page.waitForFunction(()=>window.__lovecDebug.humanSnapshot().player.reach>0);
+  await page.keyboard.down("ArrowLeft");
+  await page.waitForFunction(()=>window.__lovecDebug.humanSnapshot().player.moving);
+  expect(await page.evaluate(()=>window.__lovecDebug.humanSnapshot().player.reach)).toBe(0);
+  await page.keyboard.up("ArrowLeft");
+  expect(await page.evaluate(()=>window.__lovecDebug.snapshot().state.stones)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test("Václav pozdraví, natočí se k hráči a po rozhovoru zůstane na místě",async({page})=>{
+  const errors=watchErrors(page);
+  await openDebug(page);
+  await page.evaluate(()=>{window.__lovecDebug.startLevel(0);window.__lovecDebug.setPlayer(326,937);});
+  await page.waitForFunction(()=>window.__lovecDebug.humanSnapshot().locals[0]?.greeting>.2);
+  await page.waitForFunction(()=>window.__lovecDebug.humanSnapshot().locals[0]?.behavior==="listen");
+  const local=await page.evaluate(()=>window.__lovecDebug.humanSnapshot().locals[0]);
+  expect(Math.abs(local.angle)).toBeLessThan(.25);
+  await page.keyboard.press("Space");
+  await expect(page.locator("#dialogAvatar")).toHaveAttribute("data-face","V");
+  await expect(page.locator("#dialogAvatar")).toBeVisible();
+  await page.locator("#dialogButton").click();
+  expect(await page.evaluate(()=>window.__lovecDebug.humanSnapshot().locals[0])).toMatchObject({x:285,y:937});
+  expect(errors).toEqual([]);
+});
+
+test("hlídka prověří poslední spatřené místo a po ztrátě kontaktu přestane sledovat hráče",async({page})=>{
+  await openDebug(page);
+  const result=await page.evaluate(()=>{
+    const w={id:"nesmen",w:1800,h:1200,obstacles:[],props:[]};
+    const p={x:420,y:560,type:"ranger",speed:82,vision:190,index:1,active:true,points:[{x:420,y:560},{x:840,y:300}]};
+    const target={x:560,y:505,r:17};
+    for(let i=0;i<45;i++){p.seesPlayer=true;People.patrol(p,1/60,target,w,true);}
+    const state=p.behavior;
+    const saved=JSON.parse(JSON.stringify(p));
+    target.x=1330;target.y=900;
+    const reactions=[];
+    for(let i=0;i<300;i++){
+      saved.seesPlayer=false;
+      People.patrol(saved,1/60,target,w,true);
+      reactions.push(saved.behavior);
+    }
+    return {state,returned:reactions.includes("return"),last:saved.behavior};
+  });
+  expect(result).toEqual({state:"approach",returned:true,last:"patrol"});
+});

@@ -891,7 +891,7 @@
     if(!event.shiftKey&&(current===lastItem||!activeScreen.contains(current))){event.preventDefault();focusElement(first);return true;}
     return false;
   }
-  function setPlaying(on){if(!on){resetControls();ambience.vehicle?.(null);}hud.classList.toggle("hidden",!on);controls.classList.toggle("hidden",!on||!isTouch);app.classList.toggle("playing",on);syncGameplayAccessibility(Boolean(activeScreen));}
+  function setPlaying(on){if(on)last=performance.now();if(!on){resetControls();ambience.vehicle?.(null);ambience.stopSteps?.();}hud.classList.toggle("hidden",!on);controls.classList.toggle("hidden",!on||!isTouch);app.classList.toggle("playing",on);syncGameplayAccessibility(Boolean(activeScreen));}
   function haptic(pattern=12){try{navigator.vibrate?.(pattern);}catch{}}
   function toast(text,type="",duration=1500){clearTimeout(toastTimer);ui.toast.textContent=text;ui.toast.className=`toast show ${type}`;toastTimer=setTimeout(()=>ui.toast.className="toast",duration);}
   function showTheftAlert(){
@@ -1237,11 +1237,12 @@
     if(!world.props.some(prop=>prop.arrivalFranta))addProp("npc",player.x+210,player.y-25,{name:"Franta",avatar:"F",role:"rival",used:true,arrivalFranta:true});
     const certificate=world.items.find(item=>item.type==="paper"&&item.special==="certificate");
     if(certificate){certificate.active=true;certificate.hidden=true;certificate.x=880;certificate.y=1030;certificate.stoneIds=[...(r.certificateStoneIds||certifiedStoneIds())];}
+    if(ui.bossIntro)ui.bossIntro.dataset.face="franta";
     if(ui.bossIntroName)ui.bossIntroName.textContent="FRANTA";
     if(ui.bossIntroText)ui.bossIntroText.textContent="Franta do tebe vrazil. Složka s certifikáty vypadla na nábřeží — najdi ji radarem.";
     ui.bossIntro?.classList.remove("hidden");ui.bossIntro?.classList.add("show");bossIntroTimer=2.35;
     audio.sfx("alert");haptic([25,35,25]);shake=Math.max(shake,8);flash=.12;flashColor="190,100,75";
-    toast("NÁRAZ · SLOŽKA S CERTIFIKÁTY VYPADLA","bad",2200);save();
+    save();
   }
   function updateMalseArrivalIncident(dt){
     if(!world||world.id!=="malse"||!world.runtime.arrivalIncidentActive)return false;
@@ -1250,10 +1251,13 @@
     r.arrivalIncidentTimer=Math.max(0,finiteNumber(r.arrivalIncidentTimer,0,0,2)-dt);
     const rival=world.props.find(prop=>prop.arrivalFranta);
     if(rival){
+      const previousX=rival.x,previousY=rival.y;
       const progress=clamp(1-r.arrivalIncidentTimer/1.35,0,1);
       rival.x=lerp(player.x+210,player.x-220,progress);
       rival.y=player.y-25-Math.sin(progress*Math.PI)*18;
-      rival.angle=Math.PI;rival.facing=-1;rival.pose="side";
+      rival.angle=rival.bodyAngle=Math.PI;rival.facing=-1;rival.pose="side";
+      const dx=rival.x-previousX,dy=rival.y-previousY;
+      updateHumanoidMotionState(rival,dx,dy,Math.hypot(dx,dy),dt,315,{orient:false});
     }
     if(r.arrivalIncidentTimer<=0){
       r.arrivalIncidentActive=false;
@@ -1312,7 +1316,7 @@
     for(const o of world.obstacles){if(x+player.r>o.x-o.w/2&&x-player.r<o.x+o.w/2&&y+player.r>o.y-o.h/2&&y-player.r<o.y+o.h/2)return true;}
     return false;
   }
-  function stopPlayerMotion(){player.vx=0;player.vy=0;player.speedRatio=0;player.moving=false;}
+  function stopPlayerMotion(){player.vx=0;player.vy=0;player.speedRatio=0;player.moving=false;player.reach=0;player.running=false;player.lean=0;player.bodyAngle=player.angle;}
   function applyHumanoidDirection(actor,dx,dy){
     const length=Math.hypot(dx,dy);
     if(length<=.0001)return;
@@ -1327,8 +1331,19 @@
     actor.moving=moving;
     const actualSpeed=dt>0?movedDistance/dt:0;
     actor.motionRatio=moving?clamp(actualSpeed/Math.max(1,speedReference),0,1):0;
-    if(moving)actor.motionPhase=(actor.motionPhase||0)+movedDistance*.085;
+    if(moving){
+      const stride=31+clamp((actualSpeed-52)*.13,0,33);
+      actor.motionPhase=(actor.motionPhase||0)+movedDistance*Math.PI/stride;
+      ambience.npcStep?.(actor,actor.x-player.x,actor.y-player.y,actualSpeed);
+    }
+    if(orient)settleHeading(actor,dt,actor.dashTime>0?13:7.8);
     actor.distanceTravelled=(actor.distanceTravelled||0)+movedDistance;
+  }
+  function settleHeading(actor,dt,rate){
+    const from=Number.isFinite(actor.bodyAngle)?actor.bodyAngle:actor.angle;
+    const gap=Math.atan2(Math.sin(actor.angle-from),Math.cos(actor.angle-from));
+    actor.bodyAngle=from+clamp(gap,-rate*dt,rate*dt);
+    actor.bodyAngle=Math.atan2(Math.sin(actor.bodyAngle),Math.cos(actor.bodyAngle));
   }
   function updatePlayerMovement(dt){
     player.animTime+=dt;
@@ -1338,23 +1353,35 @@
     const maxSpeed=playerSpeed()*(inputStrength>.78?1.18:1)*(sprint?1.55:prefs.run?1.24:1);
     const nx=hasInput?input.x/inputLength:0,ny=hasInput?input.y/inputLength:0;
     const currentSpeed=Math.hypot(player.vx,player.vy);
-    const speed=approach(currentSpeed,hasInput?maxSpeed*inputStrength:0,(hasInput?940:1180)*dt);
     if(hasInput){
+      player.reach=0;
       applyHumanoidDirection(player,nx,ny);
-      player.vx=nx*speed;player.vy=ny*speed;
-    }else if(speed>0){
-      player.vx=Math.cos(player.angle)*speed;player.vy=Math.sin(player.angle)*speed;
-    }else{player.vx=0;player.vy=0;}
+    }else if(player.reach>0)player.reach=Math.max(0,player.reach-dt);
+    // Apply acceleration to the velocity vector. A reversal first loads the
+    // planted leg, then pushes off again instead of flipping full speed.
+    const deltaX=nx*maxSpeed*inputStrength-player.vx,deltaY=ny*maxSpeed*inputStrength-player.vy;
+    const braking=player.vx*deltaX+player.vy*deltaY<0;
+    const impulse=Math.min(1,(braking?1720:1090)*dt/Math.max(.0001,Math.hypot(deltaX,deltaY)));
+    player.vx+=deltaX*impulse;player.vy+=deltaY*impulse;
+    settleHeading(player,dt,14.4);
+    const ox=player.x,oy=player.y;
+    const nextX=player.x+player.vx*dt,nextY=player.y+player.vy*dt;
+    if(!blocked(nextX,player.y))player.x=nextX;else player.vx=0;
+    if(!blocked(player.x,nextY))player.y=nextY;else player.vy=0;
+    const travel=Math.hypot(player.x-ox,player.y-oy),speed=travel/Math.max(dt,.0001);
     player.speedRatio=clamp(speed/Math.max(1,playerSpeed()*1.18),0,1);
     player.moving=speed>7;
-    const nextX=player.x+player.vx*dt,nextY=player.y+player.vy*dt;
-    let moved=false;
-    if(!blocked(nextX,player.y)){player.x=nextX;moved=moved||Math.abs(player.vx)>.1;}else player.vx=0;
-    if(!blocked(player.x,nextY)){player.y=nextY;moved=moved||Math.abs(player.vy)>.1;}else player.vy=0;
-    if(!moved)return;
-    player.step+=dt*(5.5+player.speedRatio*8.5);
+    player.running=player.moving&&speed>playerSpeed()*(player.running?1.20:1.28);
+    player.lean=approach(player.lean||0,clamp((speed-currentSpeed)/Math.max(1,dt*1080),-1,1),dt*8);
+    if(!player.moving)return;
+    const stride=36+clamp((speed-95)/245,0,1)*32;
+    player.step+=travel*Math.PI/stride;
     const footstepCycle=Math.floor(player.step/Math.PI);
-    if(footstepCycle!==player.footstepCycle){player.footstepCycle=footstepCycle;emitFootstep();ambience.step(sprint);}
+    if(footstepCycle!==player.footstepCycle){
+      player.footstepCycle=footstepCycle;
+      emitFootstep();
+      ambience.step(player.running,speed,footstepCycle%2?1:-1);
+    }
   }
 
   function lookAround(){
@@ -1387,12 +1414,14 @@
   }
 
   function talkNpc(npc){
+    applyHumanoidDirection(player,npc.x-player.x,npc.y-player.y);
+    npc.angle=npc.bodyAngle=Math.atan2(player.y-npc.y,player.x-npc.x);
     if(world.id==="chlum"){showDialog("Václav","V","Bouřka vyplavila pár kusů přímo do brázd. Když si nálezy zapíšeš k tomuhle poli, bude jejich původ doložený.",()=>{if(!world.runtime.provenanceConfirmed){world.runtime.provenanceConfirmed=true;world.items.filter(item=>item.type==="stone").forEach(item=>item.documented=true);state.stones.filter(stone=>stone.locality==="Chlum").forEach(stone=>stone.documented=true);toast("Původ chlumských nálezů je doložený","good",1900);save();}});return;}
     if(world.id==="nesmen"&&!world.runtime.permit){showDialog("Lesník","L","Můžeš do tří vyznačených profilů. Každý po prohlédnutí zase zahrab.",()=>{world.runtime.permit=true;npc.used=true;toast("Lesník ti dovolil kopat","good");save();});return;}
     if(npc.role==="farmer"){showDialog(npc.name,npc.avatar,"Po bouřce bývají nejlepší kusy přímo v brázdách. Koukej pořádně.");return;}
     if(npc.role==="owner"){showDialog(npc.name,npc.avatar,"Hlavně po sobě každý profil zase zahrab.");return;}
   }
-  function showDialog(name,avatar,text,callback=null){mode="dialog";setPlaying(false);$("dialogName").textContent=name.toUpperCase();$("dialogAvatar").textContent=avatar;$("dialogText").textContent=text;dialogueCallback=callback;showOnly(screens.dialog);}
+  function showDialog(name,avatar,text,callback=null){mode="dialog";setPlaying(false);$("dialogName").textContent=name.toUpperCase();$("dialogAvatar").dataset.face=avatar;$("dialogText").textContent=text;dialogueCallback=callback;showOnly(screens.dialog);}
   function closeDialog(){dialogueCallback?.();dialogueCallback=null;mode="playing";setPlaying(true);showOnly(null);updateHUD(true);}
   function openFraudReview(){
     if(!world||world.id!=="malse"||world.runtime.papers<3)return;
@@ -1538,6 +1567,12 @@
 
   function interactItem(item){
     if(!item.active)return;
+    if(item.type==="stone"||item.type==="clue"||item.type==="paper"){
+      stopPlayerMotion();
+      applyHumanoidDirection(player,item.x-player.x,item.y-player.y);
+      player.bodyAngle=player.angle;
+      if(!reducedMotion)player.reach=1;
+    }
     if(item.type==="stone"){
       item.active=false;const documented=world.id==="chlum"?Boolean(world.runtime.provenanceConfirmed):item.documented===true;const stone=makeStone(LEVELS[state.levelIndex].name,item.rarity||"common",documented);addStone(stone,item.x,item.y);if(world.id==="chlum")world.runtime.collected++;save();return;
     }
@@ -1602,11 +1637,11 @@
     }
     world.rival={name,displayName:isKarel?"KAREL":"FRANTA",x,y,r:30,hits:0,maxHits:isKarel?3:1,speed:isKarel?150:142,baseSpeed:isKarel?150:142,angle:0,facing:1,pose:"front",moving:false,motionRatio:0,motionPhase:0,distanceTravelled:0,target:isKarel?{x:rand(250,1550),y:rand(220,950)}:{x:1650,y:980},escapeTarget:isKarel?null:{x:1650,y:980},throwTimer:1.15,active:true,flashlight:isKarel,vision:isKarel?245:0,baseVision:isKarel?245:0,halfAngle:isKarel?.5:0,seesPlayer:false,phase:1,hitFlash:0,dashTimer:1.8,dashTime:0,stunTimer:0,graceTimer:isKarel?1.15:.65,trail:[]};
     bossIntroTimer=2.35;
+    if(ui.bossIntro)ui.bossIntro.dataset.face=name;
     if(ui.bossIntroName)ui.bossIntroName.textContent=isKarel?"KAREL":"FRANTA";
     if(ui.bossIntroText)ui.bossIntroText.textContent=isKarel?"Karel ti sebral ježka a utíká. Po sprintu se na chvíli zastaví — tehdy ho chyť.":"Franta popadne kontrolní složku s podklady k jeho vzorku a vyráží k východu. Dostihni ho a zastav ho.";
     ui.bossIntro?.classList.remove("hidden");ui.bossIntro?.classList.add("show");
     audio.sfx("boss");haptic([35,40,35]);shake=Math.max(shake,7);flash=.1;flashColor="190,100,75";
-    toast(isKarel?"Karel utíká s ježkem!":"FRANTA UTÍKÁ S KONTROLNÍMI PODKLADY · ZASTAV HO!","bad",2100);
   }
   function hitRival(){
     const r=world.rival;if(!r||!r.active)return;
@@ -1849,9 +1884,9 @@
       followPlayer(dt);
       updateHUD();return;
     }
-    // A long first frame (decoding scenery or compiling the water shader)
-    // must not consume the whole encounter before it appears on screen.
-    if(updateMalseArrivalIncident(Math.min(.1,elapsed))){updateParticles(dt);followPlayer(dt);updateHUD();return;}
+    // The short scripted encounter uses actual foreground time. Physics
+    // ticks are capped separately so a low refresh rate cannot stretch it.
+    if(updateMalseArrivalIncident(elapsed)){updateParticles(dt);followPlayer(dt);updateHUD();return;}
     if(waypoint){travel(dt);if(mode!=="playing")return;}else updatePlayerMovement(dt);
     updateHotspots(dt);updateProps(dt);updatePatrols(dt);updateRival(dt);resolveDanger(dt);if((dangerActive||state.heat>=68)&&dangerBeatTimer<=0){audio.sfx("heartbeat");dangerBeatTimer=state.heat>=88?.42:.68;}for(const ping of world.radarPings)ping.life-=dt;world.radarPings=world.radarPings.filter(ping=>ping.life>0);updateParticles(dt);findNearest();
     followPlayer(dt);
@@ -1862,6 +1897,7 @@
   function updateHotspots(dt){for(const h of world.hotspots){if(!h.active)continue;if(h.revealed){h.ttl-=dt;if(h.ttl<=0&&!h.marked)h.revealed=false;}}}
   function updateProps(dt){
     for(const p of world.props){
+      if(p.type==="npc"){People.bystander(p,dt,player,world);continue}
       if(p.type!=="excavator")continue;
       if(!Number.isFinite(p.workSpeed))p.workSpeed=p.working?1:0;
       if(!Number.isFinite(p.workPhase))p.workPhase=0;
@@ -1886,16 +1922,14 @@
         motor=p;
         continue;
       }
-      const target=p.points[p.index],dx=target.x-p.x,dy=target.y-p.y,d=Math.hypot(dx,dy)||1;
       const previousX=p.x,previousY=p.y;
-      const travel=Math.min(Math.max(0,p.speed)*dt,d);
-      p.x+=dx/d*travel;p.y+=dy/d*travel;
-      const movedDistance=Math.hypot(p.x-previousX,p.y-previousY);
-      updateHumanoidMotionState(p,p.x-previousX,p.y-previousY,movedDistance,dt,160);
-      if(d<12)p.index=(p.index+1)%p.points.length;
-      let suspicious=true;if(p.requires==="permit"&&world.runtime.permit)suspicious=false;if(p.type==="ranger"&&world.runtime.open<=0)suspicious=false;if(p.type==="police"&&world.runtime.papers>=3&&!world.rival?.active)suspicious=false;
+      const permitted=p.requires==="permit"&&world.runtime.permit;
+      const enabled=!!p.vision&&!permitted&&!(p.type==="ranger"&&!world.runtime.open)&&!(p.type==="police"&&world.runtime.papers>=3&&!world.rival?.active);
+      People.patrol(p,dt,player,world,enabled);
+      const dx=p.x-previousX,dy=p.y-previousY;
+      updateHumanoidMotionState(p,dx,dy,Math.hypot(dx,dy),dt,160,{orient:false});
+      if(!enabled){p.seesPlayer=false;continue}
       p.seesPlayer=false;
-      if(!suspicious||!p.vision)continue;
       if(insideVisionCone(p,p.vision,p.halfAngle||.57)){
         p.seesPlayer=true;
         const source=p.type==="digger"?"Svítilna kopáče":p.type==="ranger"?"Lesní hlídka":p.type==="police"?"Policejní hlídka":"Majitel pozemku";
@@ -1912,7 +1946,16 @@
       r.hitFlash=Math.max(0,(r.hitFlash||0)-dt);r.graceTimer=Math.max(0,(r.graceTimer||0)-dt);
       if(r.graceTimer<=0){
         const target=r.escapeTarget||{x:1650,y:980},dx=target.x-r.x,dy=target.y-r.y,d=Math.hypot(dx,dy)||1;
-        const travel=Math.min(r.speed*dt,d);r.x+=dx/d*travel;r.y+=dy/d*travel;r.angle=Math.atan2(dy,dx);const movedX=r.x-previousX,movedY=r.y-previousY,movedDistance=Math.hypot(movedX,movedY);updateHumanoidMotionState(r,movedX,movedY,movedDistance,dt,Math.max(160,r.baseSpeed||160));
+        // Franta keeps the exit in sight, gaining lateral separation when
+        // his pursuer closes in. Converge on the exit near the end of the run.
+        const lateral=(player.x-r.x)*(-dy/d)+(player.y-r.y)*dx/d;
+        const pressure=clamp(1-dist(player,r)/295,0,1)*clamp((d-65)/170,0,1);
+        if(!r.escapeSide||pressure===0)r.escapeSide=lateral>0?-1:1;
+        r.veering=approach(r.veering||0,pressure*r.escapeSide*.48,dt*1.7);
+        r.pace=approach(r.pace||0,r.speed,dt*555);
+        const travel=Math.min(r.pace*dt,d),aim=Math.atan2(dy,dx)+r.veering;
+        r.x=clamp(r.x+Math.cos(aim)*travel,355,1760);r.y=clamp(r.y+Math.sin(aim)*travel,42,1150);
+        const movedX=r.x-previousX,movedY=r.y-previousY,movedDistance=Math.hypot(movedX,movedY);updateHumanoidMotionState(r,movedX,movedY,movedDistance,dt,Math.max(160,r.baseSpeed||160));
         if(d<=24){r.active=false;world.runtime.bossDefeated=true;world.runtime.frantaEscaped=true;world.runtime.dossierRecovered=false;state.stats.dossier=0;ui.bossHud?.classList.add("hidden");toast("Franta utekl s kontrolními podklady. Pořadatel má jejich kopie, takže můžeš pokračovat do sálu.","bad",2400);save();}
       }
       return;
@@ -1930,7 +1973,8 @@
         if(r.dashTime<=0){r.stunTimer=3;r.target={x:rand(240,1560),y:rand(180,980)};toast("KAREL SE ZASTAVIL · TEĎ!","good",3000);}
       }else if(r.stunTimer<=0){
         const dx=r.target.x-r.x,dy=r.target.y-r.y,d=Math.hypot(dx,dy)||1;
-        const weave=r.phase>=2?Math.sin(performance.now()*.004+r.x)*18:0;
+        r.runningTime=(r.runningTime||0)+dt;
+        const weave=r.phase>=2?Math.sin(r.runningTime*3.35)*18:0;
         r.x+=(dx/d*r.speed+Math.cos(r.angle+Math.PI/2)*weave)*dt;r.y+=(dy/d*r.speed+Math.sin(r.angle+Math.PI/2)*weave)*dt;r.angle=Math.atan2(dy,dx);
         if(d<28)r.target={x:rand(170,1630),y:rand(150,1040)};
         if(r.graceTimer<=0&&r.name==="karel"&&r.dashTimer<=0){r.dashTimer=Math.max(1.25,2.5-r.phase*.35)+Math.random()*.55;r.dashTime=.42+.06*r.phase;r.angle=Math.atan2(player.y-r.y,player.x-r.x)+pick([-.72,.72]);audio.sfx("alert");}
@@ -2055,8 +2099,8 @@
     switch(kind){
       case "prop":
         if(o.type==="npc"){
-          if(o.arrivalFranta)window.Actors.draw(ctx,"rival",x,y,83,Math.PI,t*9,true);
-          else window.Actors.draw(ctx,o.role==="farmer"?"farmer":"ranger",x,y,80,Math.PI/2);
+          if(o.arrivalFranta)window.Actors.draw(ctx,"rival",x,y,85,Math.PI,o.motionPhase,o.moving,315,o);
+          else window.Actors.draw(ctx,o.role==="farmer"?"farmer":"ranger",x+(o.shiftX||0),y+(o.shiftY||0),83,o.angle??Math.PI/2,0,false,0,o);
           if(!o.used)fieldLabel(o.name,x,y-103,"#ffdf9a");
         }else if(o.type==="excavator"){
           window.Actors.draw(ctx,"excavator",x,y,88*(o.scale||1),o.x<800?Math.PI:0,o.workPhase||0,o.working);
@@ -2069,7 +2113,7 @@
           ctx.restore();
         }
         fieldRing(x,y,26+1.6*pulse,"#d4ff73");
-        window.Actors.draw(ctx,"player",x,y,86,o.angle,o.step,o.moving);
+        window.Actors.draw(ctx,"player",x,y,90,o.angle,o.step,o.moving,Math.hypot(o.vx,o.vy),o);
         break;
       case "patrol":{
         const vehicle=o.type==="tractor"||o.type==="car";
@@ -2087,7 +2131,7 @@
         const ready=o.name==="franta"||o.stunTimer>0;
         const color=ready?"#d6ff8c":"#ff9f74";
         fieldRing(x,y,31,color);
-        window.Actors.draw(ctx,"rival",x,y,83,o.angle,o.motionPhase,o.moving);
+        window.Actors.draw(ctx,"rival",x,y,85,o.angle,o.motionPhase,o.moving,o.speed,o);
         fieldLabel(ready?"Chyť ho!":o.name==="karel"?"Karel":"Franta",x,y-110,color);
         break;
       }
@@ -3481,7 +3525,22 @@
     ctx.closePath();
   }
 
-  function loop(now){const elapsed=(now-last)/1000||.016,dt=Math.min(.035,elapsed);last=now;update(dt,elapsed);render();requestAnimationFrame(loop);}
+  function loop(now){
+    const elapsed=Math.max(0,(now-last)/1000);
+    last=Math.max(last,now);
+    if(mode==="playing"&&!world?.runtime?.arrivalIncidentActive&&!theftAlertShown){
+      // Catch up a slow display in small collision-safe steps. Do not fast
+      // forward a paused scene, dialog or digging challenge.
+      const period=Math.min(.14,elapsed);
+      const n=Math.max(1,Math.ceil(period/.035));
+      for(let i=0;i<n&&mode==="playing";i++){
+        update(period/n);
+        if(theftAlertShown)break;
+      }
+    }else update(Math.min(.035,elapsed),elapsed);
+    render();
+    requestAnimationFrame(loop);
+  }
 
   function setupControls(){
     const zone=$("moveZone"),stick=$("stick"),action=$("actionButton");let pid=null,actionPid=null;const keys=new Set();
@@ -3653,6 +3712,10 @@
         },
         snapCameraToPlayer(){followPlayer(0);return {x:camera.x,y:camera.y};},
         projectPoint(x,y){return {x:(x-camera.x)*zoom,y:(y-camera.y)*zoom};},
+        humanSnapshot(){
+          const person=o=>({x:o.x,y:o.y,type:o.type,role:o.role,behavior:o.behavior,angle:o.angle,bodyAngle:o.bodyAngle,attention:o.attention,greeting:o.greeting,moving:o.moving,step:o.motionPhase});
+          return {player:{...person(player),running:!!player.running,step:player.step,reach:player.reach},locals:world.props.filter(o=>o.type==="npc").map(person),walkers:world.patrols.filter(o=>!Drivers.tracked(o)).map(person)};
+        },
         patrolSnapshot(){return world?world.patrols.filter(p=>p.active).map(p=>({type:p.type,x:p.x,y:p.y,angle:p.angle,visualAngle:p.visualAngle,turnAmount:p.turnAmount,facing:p.facing,pose:p.pose,moving:p.moving,motionRatio:p.motionRatio,wheelRotation:p.wheelRotation,distanceTravelled:p.distanceTravelled,working:p.working,velocity:p.velocity,braking:p.braking,yielding:p.yielding,accel:p.accel})):[];},
         snapshot(){return {version:APP_VERSION,mode,level:world?.id,heat:state.heat,dangerActive,theftAlertShown,input:{x:input.x,y:input.y,pressed:input.pressed},player:{x:player.x,y:player.y,angle:player.angle,facing:player.facing,pose:player.pose,vx:player.vx,vy:player.vy,speedRatio:player.speedRatio},terrainCache:{key:terrainCache.key,generated:terrainCache.generated,cached:Boolean(terrainCache.canvas),scale:terrainCache.scale},renderStats:{candidates:renderStats.candidates,rendered:renderStats.rendered,culled:renderStats.culled},world:world?{hotspots:world.hotspots.filter(h=>h.active).length,stones:world.items.filter(i=>i.active&&i.type==="stone").length,surfaceHidden:world.items.filter(i=>i.active&&i.hidden&&(i.type==="stone"||i.type==="sample")).length,surfaceVisible:world.items.filter(i=>i.active&&!i.hidden&&(i.type==="stone"||i.type==="sample")).length}:null,state:{levelIndex:state.levelIndex,stones:state.stones.length,certified:state.stones.filter(stone=>stone.certified).length,documented:state.stones.filter(stone=>stone.documented).length,score:state.score,pendingTransition:state.pendingTransition,expertiseCompleted:state.expertiseCompleted,caught:state.caught},boss:world?.rival?{name:world.rival.name,active:world.rival.active,hits:world.rival.hits,maxHits:world.rival.maxHits,phase:world.rival.phase,stunTimer:world.rival.stunTimer,dashTime:world.rival.dashTime,graceTimer:world.rival.graceTimer}:null};}
       };

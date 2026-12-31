@@ -7,6 +7,13 @@ export const DISTRIBUTION_NOTICE_FILES = Object.freeze([
 
 export const PUBLISH_FILES = Object.freeze([
   ".nojekyll",
+  "portrait-light.js",
+  "people.js",
+  "art/actors/dash.webp",
+  "art/actors/locals.webp",
+  "art/actors/search.webp",
+  "art/actors/faces.webp",
+  "art/actors/franta.webp",
   "actors.js",
   "drivers.js",
   "air.js",
