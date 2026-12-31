@@ -37,9 +37,30 @@
     remove(k) { try { localStorage.removeItem(k); } catch {} }
   };
 
+  // Old slots stay intact for previous versions. Never reimport them after
+  // a completed adventure or an explicit restart in this version.
+  const IMPORTED_KEY=SAVE_KEY+"-imported";
+  const AWARD_KEY="lovecLastAward";
   function migrateLegacySave(){
-    if(storage.get(SAVE_KEY))return;
-    for(const key of LEGACY_SAVE_KEYS){const value=storage.get(key);if(value){storage.set(SAVE_KEY,value);break;}}
+    if(storage.get(IMPORTED_KEY))return;
+    if(storage.get(SAVE_KEY)){storage.set(IMPORTED_KEY,"1");return;}
+    for(const key of LEGACY_SAVE_KEYS){
+      const value=storage.get(key);
+      if(!value)continue;
+      try{
+        const data=JSON.parse(value);
+        if(!normalizeState(data?.state||data))continue;
+        if(storage.set(SAVE_KEY,value))storage.set(IMPORTED_KEY,"1");
+        break;
+      }catch{continue;}
+    }
+  }
+  function clearJourney(){
+    storage.set(IMPORTED_KEY,"1");storage.remove(SAVE_KEY);
+  }
+  function storageStatus(message=""){
+    const notice=$("storageNotice");
+    notice.hidden=!message;notice.textContent=message;
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -93,6 +114,7 @@
   ];
 
   const PERKS = [
+    { id: "catalog", icon: "▤", name: "Katalog výstavy", text: "+150 bodů za každou různou lokalitu ve vitrínách", max: 1 },
     { id: "boots", icon: "↟", name: "Lehké boty", text: "+12 % rychlost pohybu", max: 3 },
     { id: "scanner", icon: "◉", name: "Citlivější radar", text: "větší dosah radaru a kratší čekání", max: 3 },
     { id: "shovel", icon: "⛏", name: "Přesná lopata", text: "širší zelené pole při kopání", max: 3 },
@@ -634,15 +656,20 @@
     const step=spatial()?expedition.steer(player,waypoint):waypoint.target;
     const {ref,target}=waypoint, length=dist(player,target);
     waypoint.time+=dt;
-    if(waypoint.time>(spatial()?25:9)||ref?.active===false){waypoint=null;stopPlayerMotion();return}
+    if(waypoint.time>(spatial()?25:12)||ref?.active===false){
+      if(ref?.active!==false&&ref)toast("Cestu něco blokuje. Popojdi stranou a vyber cíl znovu.","",1800);
+      waypoint=null;stopPlayerMotion();return;
+    }
     if(waypoint.seek&&length<=260+state.perks.scanner*55){
       stopPlayerMotion();waypoint=null;lookAround();return;
     }
-    if(length<(ref?(world.id==="slavie"||ref.station!=null?62:spatial()?32:35):6)){
+    const arrive=ref===world.rival&&ref?(ref.name==="franta"?132:ref.stunTimer>0?86:46):
+      ref?(world.id==="slavie"||ref.station!=null?62:spatial()?32:35):6;
+    if(length<arrive){
       stopPlayerMotion();
       if(ref&&ref===world.rival&&ref.name==="karel"&&ref.stunTimer<=0)return;
       waypoint=null;
-      if(ref){findNearest();if(nearest?.ref===ref)performAction()}
+      if(ref){findNearest();if(nearest?.ref===ref||ref===world.rival)performAction()}
       return;
     }
     const speed=clamp(length/85,.42,1);
@@ -729,7 +756,7 @@
     return {
       version:APP_VERSION, saveSchema:SAVE_SCHEMA, levelIndex:0, score:0, stones:[], heat:0, combo:1, comboTimer:0, caught:0,
       pendingTransition:null, pendingPerks:[], pendingCertification:[], expertiseCompleted:false,
-      perks:{boots:0,scanner:0,shovel:0,quiet:0,case:0,eye:0}, stats:{digs:0,correct:0,misses:0,rare:0,filled:0,fraud:0,dossier:0}, sound:true
+      perks:{boots:0,scanner:0,shovel:0,quiet:0,case:0,eye:0,catalog:0}, stats:{digs:0,correct:0,misses:0,rare:0,filled:0,fraud:0,dossier:0}, sound:true
     };
   }
 
@@ -785,18 +812,20 @@
       return normalized;
     }).filter(Boolean).slice(0, 250);
     clean.ending=["secured","caught","escaped"].includes(data.ending)?data.ending:"";
+    clean.hallReward=clean.levelIndex===5&&(data.hallReward===true||data.pendingTransition==="jury");
     if(clean.levelIndex===5)clean.exhibition=validSlots(data.exhibition,clean.stones);
     clean.heat = finiteNumber(data.heat, 0, 0, 100);
     clean.combo = Math.round(finiteNumber(data.combo, 1, 1, 6));
     clean.comboTimer = finiteNumber(data.comboTimer, 0, 0, 60);
     clean.caught = Math.round(finiteNumber(data.caught, 0, 0, 100000));
     clean.pendingTransition = data.pendingTransition==="perk"||data.pendingTransition==="expertise"||data.pendingTransition==="jury" ? data.pendingTransition : null;
+    if(clean.levelIndex>=4&&clean.pendingTransition==="perk")clean.pendingTransition=null;
     clean.expertiseCompleted = data.expertiseCompleted === true || clean.stones.some(stone=>stone.certified);
     const stoneIds=new Set(clean.stones.map(stone=>stone.id));
     clean.pendingCertification=clean.pendingTransition==="expertise"&&Array.isArray(data.pendingCertification)
       ? [...new Set(data.pendingCertification.filter(id=>stoneIds.has(id)))].slice(0,5)
       : [];
-    for (const [key, maximum] of Object.entries({ boots:3, scanner:3, shovel:3, quiet:3, case:2, eye:3 })) {
+    for (const [key, maximum] of Object.entries({ boots:3, scanner:3, shovel:3, quiet:3, case:2, eye:3, catalog:1 })) {
       clean.perks[key] = Math.round(finiteNumber(data.perks?.[key], 0, 0, maximum));
     }
     const availablePerks=new Set(PERKS.filter(perk=>(clean.perks[perk.id]||0)<perk.max).map(perk=>perk.id));
@@ -871,14 +900,23 @@
   const FOCUSABLE='button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
   function save() {
-    if(state.trial||mode==="result")return;
-    const payload={version:APP_VERSION,state,world:world?JSON.parse(JSON.stringify(world)):null,player:{x:player.x,y:player.y,angle:player.angle,facing:player.facing,pose:player.pose}};
-    storage.set(SAVE_KEY, JSON.stringify(payload)); refreshContinue();
+    if(state.trial||mode==="result")return true;
+    const payload={version:APP_VERSION,state,world,player:{x:player.x,y:player.y,angle:player.angle,facing:player.facing,pose:player.pose}};
+    const ok=storage.set(SAVE_KEY,JSON.stringify(payload));
+    storageStatus(ok?"":"Hru se nepodařilo uložit. Zkontroluj volné místo a oprávnění úložiště prohlížeče.");
+    if(ok)refreshContinue();
+    return ok;
   }
   function validWorldSnapshot(candidate,levelId){
     if(!candidate||candidate.id!==levelId||!candidate.runtime||typeof candidate.runtime!=="object"||Array.isArray(candidate.runtime))return false;
     if(!Number.isFinite(candidate.w)||candidate.w<=0||!Number.isFinite(candidate.h)||candidate.h<=0)return false;
-    return ["items","props","obstacles","hotspots","patrols","hazards","particles","radarPings"].every(key=>Array.isArray(candidate[key]));
+    const point=o=>o&&Number.isFinite(o.x)&&Number.isFinite(o.y);
+    const arrays=["items","props","obstacles","hotspots","patrols","hazards","particles","radarPings"];
+    if(!point(candidate.exit)||!arrays.every(k=>Array.isArray(candidate[k])&&candidate[k].every(point)))return false;
+    if(candidate.rival&&!point(candidate.rival))return false;
+    if(candidate.items.some(o=>o.type==="sample"&&typeof o.sample?.real!=="boolean"))return false;
+    if(candidate.patrols.some(o=>!Array.isArray(o.points)||!o.points.length||!o.points.every(point)))return false;
+    return true;
   }
   function load() {
     try {
@@ -946,8 +984,8 @@
     button.setAttribute("aria-pressed",state.sound?"true":"false");
     button.setAttribute("aria-label",state.sound?"Vypnout zvuk":"Zapnout zvuk");
   }
-  function getRecords(){try{const rows=JSON.parse(storage.get(RECORD_KEY)||"[]");return Array.isArray(rows)?rows.filter(row=>row&&typeof row==="object").slice(0,10):[];}catch{return[];}}
-  function addRecord(score,title){const rows=getRecords();rows.push({score,title,stones:state.stones.length,date:new Date().toISOString()});rows.sort((a,b)=>b.score-a.score);storage.set(RECORD_KEY,JSON.stringify(rows.slice(0,10)));}
+  function getRecords(){try{const rows=JSON.parse(storage.get(RECORD_KEY)||"[]");return Array.isArray(rows)?rows.filter(row=>row&&typeof row.title==="string"&&Number.isFinite(row.score)&&Number.isSafeInteger(row.stones)&&row.stones>=0&&typeof row.date==="string").slice(0,10):[];}catch{return[];}}
+  function addRecord(score,title){const rows=getRecords();rows.push({score,title,stones:state.stones.length,date:new Date().toISOString()});rows.sort((a,b)=>b.score-a.score);return storage.set(RECORD_KEY,JSON.stringify(rows.slice(0,10)));}
 
   function capturePointer(element,id){if(id===null||!element?.setPointerCapture)return;try{element.setPointerCapture(id);}catch{}}
   function releasePointer(element,id){if(id===null||!element?.hasPointerCapture?.(id))return;try{element.releasePointerCapture(id);}catch{}}
@@ -1119,7 +1157,13 @@
     for(let i=0;i<11;i++)addProp("sandpit",rand(300,1500),rand(190,1030),{w:rand(70,150),h:rand(36,75),angle:rand(-.25,.25)});
     for(let i=0;i<10;i++)addProp("fallenpine",rand(260,1500),rand(220,980),{scale:rand(.7,1.1),angle:rand(-.65,.65)});
     addProp("sign",220,1010,{text:"Ločenice"});
-    const samples=[...SAMPLES,...SAMPLES].sort(()=>Math.random()-.5).slice(0,9);
+    const shuffle=values=>{
+      for(let i=values.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));[values[i],values[j]]=[values[j],values[i]];
+      }
+      return values;
+    };
+    const samples=shuffle([...SAMPLES,...shuffle([...SAMPLES]).slice(0,3)]);
     const pts=[[420,850],[660,950],[910,820],[1210,950],[1480,820],[520,520],[840,410],[1180,560],[1510,390]];
     samples.forEach((s,i)=>addItem("sample",pts[i][0],pts[i][1],{hidden:true,sample:s}));
     addPatrol("farmer",[{x:400,y:250},{x:1500,y:250},{x:1500,y:690},{x:400,y:690}],{speed:72,vision:150});
@@ -1352,10 +1396,13 @@
   }
 
   function startNew(){
-    state=freshState();state.sound=prefs.sound;audio.setEnabled(state.sound,{resume:false});syncSoundButton();world=null;restoredWorld=false;storage.remove(SAVE_KEY);showBrief(0);audio.start();audio.sfx("click");
+    state=freshState();state.sound=prefs.sound;audio.setEnabled(state.sound,{resume:false});syncSoundButton();world=null;restoredWorld=false;clearJourney();storageStatus();showBrief(0);audio.start();audio.sfx("click");
   }
   function continueGame(){
-    if(!load()){startNew();return;}
+    if(!load()){
+      storageStatus("Uloženou výpravu se nepodařilo načíst. Novou můžeš začít v hlavní nabídce.");
+      return;
+    }
     syncSoundButton();
     if(state.pendingTransition){
       audio.setTheme(LEVELS[state.levelIndex]?.music||"menu");audio.start();
@@ -1412,6 +1459,7 @@
     waypoint=null;
     if(!restoredWorld)generateLevel(state.levelIndex);
     normalizeMalseWorld();
+    closeSpentProfiles();
     if(world?.id==="malse"&&!world.runtime.arrivalIncidentSeen)startMalseArrivalIncident();
     const interruptedKarel=world?.id==="besednice"&&world.runtime?.chaseStarted&&!world.runtime?.bossDefeated&&!(world.rival?.active&&world.rival.name==="karel")
       ? world.runtime.pendingBoss||{
@@ -1470,12 +1518,16 @@
     return true;
   }
 
+  function goalCount(value,target){
+    return value>target?value+" ✓":value+"/"+target;
+  }
   function levelGoal(){
     const r=world.runtime;
     if(world.id==="slavie")return goalComplete()?"Představ sbírku porotě":"Obsazené vitríny "+r.slots.filter(Boolean).length+" / "+caseTarget();
-    if(world.id==="chlum")return `Sběr z povrchu ${r.collected}/6`;
-    if(world.id==="locenice")return `Správně ${r.correct}/5 · pravé ${r.real}/3`;
-    if(world.id==="nesmen")return r.permit?`Profily ${r.dug}/3 · zahrabáno ${r.filled}/3`:`Získej souhlas lesníka`;
+    if(world.id==="chlum")return `Sběr z povrchu ${goalCount(r.collected,6)}`;
+    if(world.id==="locenice")return `Správně ${goalCount(r.correct,5)} · pravé ${goalCount(r.real,3)}`;
+    if(world.id==="nesmen"&&r.open&&r.dug>3)return "Zahrabej otevřené profily · "+r.open;
+    if(world.id==="nesmen")return r.permit?`Profily ${goalCount(r.dug,3)} · zahrabáno ${goalCount(r.filled,3)}`:`Získej souhlas lesníka`;
     if(world.id==="besednice")return r.bossStarted?(r.bossDefeated?"Ježek je v bezpečí":"Získej ježka zpět"):r.clues<3?`Stopy ${r.clues}/3`:`Vykopej ježkový profil`;
     if(world.id==="malse"){if(!r.certificateRecovered)return "Najdi složku s certifikáty";if(!r.registered)return "Zaregistruj certifikované kusy u vstupu";if(r.papers<3)return `Indicie ${r.papers}/3`;if(!r.fraudResolved)return "Prověř Frantův vzorek u vstupu";if(!r.bossDefeated&&r.finalePlan==="secure")return "Zajisti kopii ve fotoarchivu";if(!r.bossDefeated)return "Dostihni Frantu a vezmi kontrolní podklady zpět";return r.dossierRecovered?"Vstup do výstavního sálu":"Vstup do sálu · kopie podkladů zajištěna";}
     return "Výprava";
@@ -1485,7 +1537,7 @@
     if(world.id==="slavie")return r.slots.filter(Boolean).length>=caseTarget();
     if(world.id==="chlum")return r.collected>=6;
     if(world.id==="locenice")return r.correct>=5&&r.real>=3;
-    if(world.id==="nesmen")return r.permit&&r.dug>=3&&r.filled>=3;
+    if(world.id==="nesmen")return r.permit&&r.dug>=3&&r.filled>=3&&!r.open;
     if(world.id==="besednice")return r.bossDefeated;
     if(world.id==="malse")return Boolean(r.certificateRecovered&&r.registered&&r.papers>=3&&r.fraudResolved&&r.bossDefeated);
     return false;
@@ -1749,10 +1801,15 @@
     toast(filling?"Zahrabání se nepovedlo – zkus to znovu":"Rytmus se rozpadl – zkus profil znovu","bad",1100);
     findNearest();updateHUD(true);save();
   }
+  function closeSpentProfiles(){
+    if(world.id==="nesmen"&&world.runtime.dug>=3){
+      for(const h of world.hotspots)if(h.needsFill)h.active=false;
+    }
+  }
   function finishDig(){
     if(mode!=="dig"||digKind!=="dig"||!currentDig||!currentDig.active)return;const h=currentDig;h.active=false;state.stats.digs++;mode="playing";setPlaying(true);showOnly(null);
     if(h.needsFill){
-      world.runtime.dug++;
+      world.runtime.dug++;closeSpentProfiles();
       world.runtime.open=(world.runtime.open||0)+1;
       const hole={type:"hole",x:h.x,y:h.y,r:46,w:h.w||74,h:h.h||42,angle:h.angle||0,active:true};
       world.items.push(hole);
@@ -1840,7 +1897,8 @@
   function resolveSample(choice){
     if(!currentSample)return;const correct=choice===currentSample.sample.real;currentSample.active=!correct;currentSample.hidden=!correct;world.runtime.identified++;mode="playing";setPlaying(true);showOnly(null);
     if(correct){world.runtime.correct++;state.stats.correct++;boostCombo();state.score+=220*state.combo;audio.sfx("good");toast("Správně","good");if(currentSample.sample.real){world.runtime.real++;addStone(makeStone("Ločenice",Math.random()<.2?"good":"common",true,state.perks.eye*3),currentSample.x,currentSample.y);}}
-    else{state.heat=clamp(state.heat+12-state.perks.quiet*2,0,100);breakCombo();audio.sfx("bad");toast("Špatné určení · vzorek zůstává na místě. Znovu ho vyhledej radarem.","bad",2600);}
+    else{state.heat=clamp(state.heat+12-state.perks.quiet*2,0,100);breakCombo();audio.sfx("bad");const why=currentSample.sample.real?"Všimni si nepravidelných jamek v povrchu.":"Všimni si hladkých ploch a pravidelných hran.";
+      toast("Špatné určení. "+why+" Zkus to znovu radarem.","bad",3200);}
     currentSample=null;updateHUD(true);save();
   }
 
@@ -1889,7 +1947,7 @@
     r.hits++;r.stunTimer=0;r.hitFlash=.28;r.phase=Math.min(3,r.hits+1);audio.sfx("catch");burst(r.x,r.y,"#ff8a72",22);shake=Math.max(shake,7);
     r.speed=r.baseSpeed*(1+r.hits*.16);if(r.flashlight){r.vision=r.baseVision+r.hits*34;r.halfAngle=.5+r.hits*.08;}
     r.throwTimer=Math.max(.55,1.12-r.hits*.17);r.target={x:rand(180,1620),y:rand(160,1020)};
-    if(r.hits>=r.maxHits){r.active=false;world.runtime.bossDefeated=true;state.stats.rare++;ui.bossHud?.classList.add("hidden");addStone(makeStone("Besednice","hedgehog",true,8),r.x,r.y);}
+    if(r.hits>=r.maxHits){r.active=false;world.runtime.bossDefeated=true;ui.bossHud?.classList.add("hidden");addStone(makeStone("Besednice","hedgehog",true,8),r.x,r.y);}
     else toast(`Chycení ${r.hits}/${r.maxHits} · Karel zrychluje`,"good",1100);
     updateHUD(true);save();
   }
@@ -1924,7 +1982,8 @@
   function finishLevel(){
     mode="transition";setPlaying(false);
     if(!state.pendingTransition){
-      state.score+=700+state.combo*120;
+      if(world.id!=="slavie"||!state.hallReward)state.score+=700+state.combo*120;
+      if(world.id==="slavie")state.hallReward=true;
       if(world.id==="malse"){
         state.ending=world.runtime.finalePlan==="secure"?"secured":world.runtime.frantaEscaped?"escaped":"caught";
         if(certifiedStoneIds().length){
@@ -1941,7 +2000,13 @@
   }
   function showPerks(){
     mode="transition";setPlaying(false);
-    const available=PERKS.filter(p=>(state.perks[p.id]||0)<p.max);
+    const available=PERKS.filter(p=>(state.perks[p.id]||0)<p.max &&
+      (state.levelIndex===3?["boots","scanner","catalog"].includes(p.id):p.id!=="catalog"));
+    const advance=()=>{
+      state.levelIndex=Math.min(4,state.levelIndex+1);state.pendingPerks=[];
+      state.pendingTransition=null;world=null;restoredWorld=false;save();showBrief(state.levelIndex);
+    };
+    if(!available.length){advance();return;}
     const desired=Math.min(3,available.length);
     let candidates=(state.pendingPerks||[]).map(id=>available.find(perk=>perk.id===id)).filter(Boolean);
     if(candidates.length!==desired){
@@ -1950,7 +2015,7 @@
       save();
     }
     const list=$("perkList");list.innerHTML="";
-    candidates.forEach(p=>{const b=document.createElement("button");b.type="button";b.className="perk-option";b.dataset.perk=p.id;b.innerHTML=`<b>${p.icon}</b><span><strong>${p.name}</strong><small>${p.text}</small></span>`;b.addEventListener("click",()=>{audio.sfx("click");state.perks[p.id]++;state.levelIndex++;state.pendingPerks=[];state.pendingTransition=null;world=null;restoredWorld=false;save();showBrief(state.levelIndex);});list.append(b);});
+    candidates.forEach(p=>{const b=document.createElement("button");b.type="button";b.className="perk-option";b.dataset.perk=p.id;b.innerHTML=`<b>${p.icon}</b><span><strong>${p.name}</strong><small>${p.text}</small></span>`;b.addEventListener("click",()=>{audio.sfx("click");state.perks[p.id]++;advance();});list.append(b);});
     showOnly(screens.perk);
   }
 
@@ -2017,6 +2082,8 @@
     const target=Math.min(3,eligible.length);
     $("juryTitle").textContent=target===3?"Vyber tři certifikované kameny do vitríny":target===2?"Vyber dva certifikované kameny do vitríny":target===1?"Vyber certifikovaný kámen do vitríny":"Prázdná vitrína";
     const locked=state.levelIndex===5&&target>0&&state.exhibition?.filter(Boolean).length===target;
+    $("editExhibition").hidden=!locked||world?.id!=="slavie";
+    $("editExhibition").disabled=false;
     if(locked)jurySelection=new Set(state.exhibition.filter(Boolean));
     const ordered=locked?chosenStones():[...eligible].sort((a,b)=>b.quality-a.quality||Number(b.documented)-Number(a.documented)||b.value-a.value);
     ordered.forEach(s=>{
@@ -2024,7 +2091,7 @@
       b.dataset.stoneId=s.id;
       if(locked){b.disabled=true;b.classList.add("selected");}
       b.innerHTML=`${specimenHTML(s)}<div><strong>${escapeHtml(s.name)}</strong><small>${stoneMeta(s,{includeCertificate:true})}</small></div>`;
-      b.addEventListener("click",()=>{if(jurySelection.has(s.id)){jurySelection.delete(s.id);b.classList.remove("selected");}else if(jurySelection.size<target){jurySelection.add(s.id);b.classList.add("selected");}$("juryCount").textContent=`${jurySelection.size} / ${target}`;$("juryButton").disabled=target>0&&jurySelection.size!==target;window.Showcase?.preview(chosenStones(),target);});list.append(b);
+      b.addEventListener("click",()=>{if(jurySelection.has(s.id)){jurySelection.delete(s.id);b.classList.remove("selected");}else if(jurySelection.size<target){jurySelection.add(s.id);b.classList.add("selected");}$("juryCount").textContent=`${jurySelection.size} / ${target}`;$("juryButton").disabled=target>0&&jurySelection.size!==target;window.Showcase?.preview(chosenStones(),target,{localityPoints:localityPoints()});});list.append(b);
     });
     $("juryDescription").textContent=target?`Vyber ${target===1?"jeden kámen":target===2?"dva kameny":"tři kameny"} z certifikovaných kusů. Porota hodnotí stav, doložený původ a pestrost lokalit; samotná hmotnost body nepřidává.`:"V tomto save není žádný certifikovaný kámen. Výpravu lze dokončit mimo soutěž, ale vitrína zůstane prázdná.";
     $("juryCount").textContent=`0 / ${target}`;$("juryButton").disabled=target>0;$("juryButton").textContent=target?"POSTAVIT VITRÍNU":"PŘEDSTOUPIT PŘED POROTU";
@@ -2034,33 +2101,59 @@
       $("juryCount").textContent=target+" / "+target;
       $("juryButton").disabled=false;$("juryButton").textContent="PŘEDAT POROTĚ";
     }
-    window.Showcase?.preview(chosenStones(),target,{locked,bonus:exhibitBonus()});
+    window.Showcase?.preview(chosenStones(),target,{locked,bonus:exhibitBonus(),localityPoints:localityPoints()});
     showOnly(screens.jury);
+  }
+  function editExhibition(){
+    if(mode!=="jury"||world?.id!=="slavie"||$("juryButton").disabled)return;
+    state.pendingTransition=null;state.exhibition=[];
+    waypoint=null;mode="playing";showOnly(null);setPlaying(true);
+    findNearest();updateHUD(true);save();
+    toast("Vyber vitrínu, kterou chceš upravit.","good",2100);
   }
   function submitJury(){
     if(mode!=="jury")return;
     const button=$("juryButton");
-    button.disabled=true;
+    if(button.disabled)return;
+    button.disabled=true;$("editExhibition").disabled=true;
     button.textContent="POROTA PŘICHÁZÍ";
     for(const card of document.querySelectorAll("#juryList .stone-card"))card.disabled=true;
     $("juryDescription").textContent="Vitrína je připravená. Porota přichází.";
     audio.sfx("click");
     setTimeout(()=>{if(mode==="jury")judge();},900);
   }
+  function localityPoints(){return state.levelIndex===5&&state.perks.catalog?850:700;}
   function judge(){
     const chosen=chosenStones(),bonus=exhibitBonus(),ending=state.ending||"";
     const quality=chosen.reduce((sum,s)=>sum+s.quality*28,0);
     const provenance=chosen.filter(s=>s.documented).length*950;
-    const diversity=new Set(chosen.map(s=>s.locality)).size*700;
+    const diversity=new Set(chosen.map(s=>s.locality)).size*localityPoints();
     const rarity=chosen.reduce((sum,s)=>sum+(s.rarity==="hedgehog"?2200:s.rarity==="rare"?1100:s.rarity==="good"?400:120),0);
     const stewardship=Math.max(0,1800-state.caught*180)+(state.stats.filled||0)*220;
     const finale=(state.stats.fraud||0)*900+(state.stats.dossier||0)*650;
-    const journey=Math.min(state.score,7000)*.22;
+    // Keep the original scale for pre-hall saves and the fixed trial collection.
+    const journey=state.levelIndex===5&&!state.trial
+      ? Math.min(2400,Math.round(1540*Math.log1p(state.score/7000)/Math.log1p(90000/7000)))
+      : Math.min(state.score,7000)*.22;
     const jury=Math.round(1200+quality+provenance+diversity+rarity+stewardship+finale+journey+bonus);
     let title="Výprava dokončena",text="Došel jsi až do Slavie a výpravu dokončil. Porota ocenila doložený původ a férový průběh, ale vitrína tentokrát na hlavní ocenění nestačila.";
     if(jury>=JURY_MAIN_PRIZE_SCORE){title="Hlavní cena poroty";text="Porota ocenila kvalitu sbírky, její pestrost i způsob, jakým ses k nejlepším kusům během výpravy dostal.";}
     else if(jury>=JURY_RECOGNITION_SCORE){title="Výstavní uznání";text="Sbírka zaujala stavem, doloženým původem a pestrostí lokalit. Hmotnost sama o sobě o výsledku nerozhodla.";}
-    state.score=jury;if(!state.trial){addRecord(jury,title);storage.set("lovecLastExhibit",JSON.stringify(state.stones));storage.remove(SAVE_KEY);}audio.sfx("win");
+    const previousBest=Number(getRecords()[0]?.score)||0;
+    state.score=jury;
+    const award={title:state.trial?"Ukázková výstava":title,score:jury,stones:chosen,trial:!!state.trial,
+      total:state.stones.length,bonus,ending,filled:state.stats.filled,date:new Date().toISOString()};
+    if(!state.trial){
+      const recorded=addRecord(jury,title);
+      const archived=storage.set("lovecLastExhibit",JSON.stringify(state.stones));
+      const kept=storage.set(AWARD_KEY,JSON.stringify(award));
+      if(recorded)clearJourney();
+      if(!recorded||!archived||!kept)storageStatus("Část výsledku se nepodařilo uložit. Stáhni si pamětní list.");
+    }
+    $("saveAward").onclick=()=>downloadAward(award);
+    $("resultKicker").textContent=state.trial?"VÝSTAVA NA ZKOUŠKU":
+      previousBest&&jury>previousBest?"NOVÝ OSOBNÍ REKORD · +"+(jury-previousBest).toLocaleString("cs-CZ"):"VÝSLEDEK POROTY";
+    audio.sfx("win");
     $("resultTitle").textContent=title;$("resultScore").textContent=jury.toLocaleString("cs-CZ");$("resultText").textContent=text;
     $("resultStats").innerHTML=`<div><span>STAV</span><strong>${Math.round(quality)}</strong></div><div><span>PŮVOD</span><strong>${Math.round(provenance)}</strong></div><div><span>PESTROST</span><strong>${Math.round(diversity)}</strong></div><div><span>FÉROVOST</span><strong>${Math.round(stewardship+finale)}</strong></div>`;mode="result";
     window.Showcase?.result(chosen,state,{quality,provenance,diversity,rarity,stewardship,finale,journey,jury,ending,bonus});
@@ -2070,7 +2163,7 @@
 
   function caught(reason){
     if(player.invuln>0)return;waypoint=null;dangerActive=false;dangerExposure=0;dangerWarned=false;player.invuln=2;shake=12;flash=.22;flashColor="255,90,80";state.caught++;state.heat=20;breakCombo();audio.sfx("catch");
-    let lost=null;const vulnerable=state.stones.filter(stone=>!stone.certified&&stone.rarity!=="hedgehog");if(vulnerable.length){const sorted=[...vulnerable].sort((a,b)=>a.value-b.value);lost=state.perks.case>0&&sorted.length>1?sorted[0]:pick(sorted.slice(0,Math.min(2,sorted.length)));state.stones=state.stones.filter(s=>s.id!==lost.id);}
+    let lost=null;const vulnerable=state.stones.filter(stone=>!stone.certified&&stone.rarity!=="hedgehog");if(vulnerable.length>state.perks.case){const sorted=[...vulnerable].sort((a,b)=>a.value-b.value);lost=state.perks.case>0&&sorted.length>1?sorted[0]:pick(sorted.slice(0,Math.min(2,sorted.length)));state.stones=state.stones.filter(s=>s.id!==lost.id);}
     player.x=world.id==="malse"?720:world.id==="chlum"?360:world.id==="nesmen"?360:170;player.y=world.id==="malse"?1060:world.id==="chlum"?1070:world.id==="nesmen"?1050:1030;stopPlayerMotion();toast(`${reason}${lost?` · ztracen ${lost.name}`:""}`,"bad",1800);updateHUD(true);save();
   }
 
@@ -3907,7 +4000,24 @@
     addEventListener("pagehide",resetControls);
   }
 
-  function pause(event){if(mode!=="playing"&&mode!=="dig")return;const trigger=event?.currentTarget||document.activeElement;pausedMode=mode;if(mode==="dig"&&digKind==="fill"){digHolding=false;digMarker=.06;}mode="pause";audio.pauseAll();setPlaying(false);showOnly(screens.pause);if(trigger instanceof HTMLElement&&trigger!==document.body)focusOrigins.set(screens.pause,trigger);}
+  function updateNotes(){
+    const r=world.runtime;
+    let hint;
+    if(world.id==="chlum")hint=r.provenanceConfirmed?"Václav potvrdil původ chlumských nálezů.":"Promluv si s Václavem u statku. Potvrdí i dřívější nálezy z tohoto pole.";
+    if(world.id==="locenice")hint="Hledej nepravidelný povrch a hluboké jamky. Po chybě můžeš stejný vzorek znovu najít radarem.";
+    if(world.id==="nesmen")hint=!r.permit?"Než začneš kopat, oslov lesníka u chaty.":r.open?"U otevřeného profilu drž akci a pusť ji v zeleném poli. Za každý zasypaný profil dostaneš u poroty 220 bodů.":"Dojdi k profilu a třikrát tref zelené pole. Po každém výkopu zahrň zeminu zpět.";
+    if(world.id==="besednice")hint=world.rival?.active?"Počkej na konec Karlova sprintu. Když se zastaví, rychle se přibliž a třikrát ho v průběhu honičky chyť.":"Hledej tři stopy radarem. Ježek má u poroty hodnotu 2 200 bodů za vzácnost.";
+    if(world.id==="malse")hint=!r.certificateRecovered?"Spusť radar na nábřeží a zvedni ztracenou složku.":!r.registered?"U vchodu do Slavie přihlas certifikované kusy.":r.papers<3?"Zbývá projít "+world.items.filter(o=>o.active&&o.station!=null).map(o=>o.post).join(", ")+".":!r.fraudResolved?"Vyhodnoť stopy u vstupu. Můžeš také zajistit kopii ve fotoarchivu.":r.finalePlan==="secure"?"Vrať se k druhému stánku pro kopii podkladů.":"Přibliž se k Frantovi a použij akci.";
+    if(world.id==="slavie")hint="Vitrína 01 oceňuje původ, 02 stav od 75 % a 03 vzácnost. Vystavené kameny můžeš prohazovat.";
+    if(goalComplete()&&world.id!=="slavie"&&(world.id!=="chlum"||r.provenanceConfirmed))hint="Hotovo. Klepni na šipku kompasu a dojdi k východu.";
+    $("pauseTitle").textContent=LEVELS[state.levelIndex].name;
+    $("noteGoal").textContent=levelGoal();
+    $("noteHint").textContent=hint;
+    $("noteInfo").textContent=state.trial?"Ukázka se neukládá. Tvá výprava zůstane beze změny.":"Kapitola "+(state.levelIndex+1)+" / 6   ·   Nálezy "+state.stones.length+"   ·   "+state.score.toLocaleString("cs-CZ")+" b.";
+    delete $("menuButton").dataset.leave;
+    $("menuButton").textContent=state.trial?"ZPĚT DO NABÍDKY":"ULOŽIT A ODEJÍT";
+  }
+  function pause(event){if(mode!=="playing"&&mode!=="dig")return;const trigger=event?.currentTarget||document.activeElement;pausedMode=mode;if(mode==="dig"&&digKind==="fill"){digHolding=false;digMarker=.06;}mode="pause";updateNotes();audio.pauseAll();setPlaying(false);showOnly(screens.pause);if(trigger instanceof HTMLElement&&trigger!==document.body)focusOrigins.set(screens.pause,trigger);}
   function resume(){
     if(mode!=="pause")return;
     const returning=pausedMode;
@@ -3920,11 +4030,25 @@
     }else showOnly(null);
     last=performance.now();
   }
-  function toMenu(){save();currentDig=null;digHolding=false;digFinishDelay=0;mode="menu";world=null;setPlaying(false);showOnly(screens.title);refreshContinue();audio.setTheme("menu");audio.resumeAll();}
-  function showRecords(){const list=$("recordsList"),rows=getRecords();list.innerHTML="";if(!rows.length){list.innerHTML="<li><span>–</span><div>Zatím žádná dokončená výprava</div></li>";}else rows.forEach((r,i)=>{const li=document.createElement("li");li.innerHTML=`<b>${i+1}.</b><div><strong>${escapeHtml(r.title)}</strong><small>${r.stones} ${r.stones===1?"kámen":r.stones>=2&&r.stones<=4?"kameny":"kamenů"} · ${new Date(r.date).toLocaleDateString("cs-CZ")}</small></div><strong>${Number(r.score).toLocaleString("cs-CZ")}</strong>`;list.append(li);});openAuxiliary(screens.records);}
+  function toMenu(){
+    if(!save()&&$("menuButton").dataset.leave!=="yes"){
+      $("menuButton").textContent="ODEJÍT BEZ ULOŽENÍ";$("menuButton").dataset.leave="yes";return;
+    }
+    currentDig=null;digHolding=false;digFinishDelay=0;mode="menu";world=null;setPlaying(false);showOnly(screens.title);refreshContinue();audio.setTheme("menu");audio.resumeAll();}
+  async function downloadAward(award){
+    try{await window.Showcase.savePrint(award,specimenSheet);}
+    catch{storageStatus("Pamětní list se nepodařilo připravit. Zkus stažení znovu.");}
+  }
+  function showRecords(){
+    let last=null;
+    try{last=JSON.parse(storage.get(AWARD_KEY));}catch{}
+    $("lastAward").hidden=!(Array.isArray(last?.stones)&&Number.isFinite(last?.score));
+    $("lastAward").onclick=()=>downloadAward(last);
+    const list=$("recordsList"),rows=getRecords();list.innerHTML="";if(!rows.length){list.innerHTML="<li><span>–</span><div>Zatím žádná dokončená výprava</div></li>";}else rows.forEach((r,i)=>{const li=document.createElement("li");li.innerHTML=`<b>${i+1}.</b><div><strong>${escapeHtml(r.title)}</strong><small>${r.stones} ${r.stones===1?"kámen":r.stones>=2&&r.stones<=4?"kameny":"kamenů"} · ${new Date(r.date).toLocaleDateString("cs-CZ")}</small></div><strong>${Number(r.score).toLocaleString("cs-CZ")}</strong>`;list.append(li);});openAuxiliary(screens.records);}
 
   function bindUI(){
     $("visitHall").onclick=visitHall;
+    $("editExhibition").onclick=editExhibition;
     $("compassBar").onclick=()=>{
       if(mode!=="playing"||world.runtime.arrivalIncidentActive||theftAlertShown)return;
       const ref=waypointTarget();if(!ref)return;
