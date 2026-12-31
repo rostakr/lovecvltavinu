@@ -185,3 +185,18 @@ test("Porota odliší dvě vysoká skóre výpravy a katalog přidá 150 bodů z
   expect(high).toBeGreaterThan(low);
   expect(await judge(90000, 1)).toBe(high + 2 * 150);
 });
+
+test("Ločenice po překročení cíle zachovají počet odpovědí a ukážou zbývající úkol", async ({page}) => {
+  await openSave(page, SAVE, {saveSchema: 2, levelIndex: 1, stones: collection, sound: false});
+  await page.locator("#briefButton").click();
+  await page.locator("#pauseButton").click();
+  await page.locator("#menuButton").click();
+  const slot = await read(page, SAVE);
+  Object.assign(slot.world.runtime, {correct: 7, real: 2, identified: 7});
+  await page.evaluate(({key, slot}) => localStorage.setItem(key, JSON.stringify(slot)), {key: SAVE, slot});
+  await page.locator("#continueButton").click();
+  await page.locator("#briefButton").click();
+  await expect(page.locator("#objectiveLabel")).toHaveText("Správně 7 ✓ · pravé 2/3");
+  await page.locator("#pauseButton").click();
+  await expect(page.locator("#noteGoal")).toHaveText("Správně 7 ✓ · pravé 2/3");
+});

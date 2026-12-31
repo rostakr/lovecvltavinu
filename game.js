@@ -1518,13 +1518,16 @@
     return true;
   }
 
+  function goalCount(value,target){
+    return value>target?value+" ✓":value+"/"+target;
+  }
   function levelGoal(){
     const r=world.runtime;
     if(world.id==="slavie")return goalComplete()?"Představ sbírku porotě":"Obsazené vitríny "+r.slots.filter(Boolean).length+" / "+caseTarget();
-    if(world.id==="chlum")return `Sběr z povrchu ${r.collected}/6`;
-    if(world.id==="locenice")return `Správně ${r.correct}/5 · pravé ${r.real}/3`;
+    if(world.id==="chlum")return `Sběr z povrchu ${goalCount(r.collected,6)}`;
+    if(world.id==="locenice")return `Správně ${goalCount(r.correct,5)} · pravé ${goalCount(r.real,3)}`;
     if(world.id==="nesmen"&&r.open&&r.dug>3)return "Zahrabej otevřené profily · "+r.open;
-    if(world.id==="nesmen")return r.permit?`Profily ${r.dug}/3 · zahrabáno ${r.filled}/3`:`Získej souhlas lesníka`;
+    if(world.id==="nesmen")return r.permit?`Profily ${goalCount(r.dug,3)} · zahrabáno ${goalCount(r.filled,3)}`:`Získej souhlas lesníka`;
     if(world.id==="besednice")return r.bossStarted?(r.bossDefeated?"Ježek je v bezpečí":"Získej ježka zpět"):r.clues<3?`Stopy ${r.clues}/3`:`Vykopej ježkový profil`;
     if(world.id==="malse"){if(!r.certificateRecovered)return "Najdi složku s certifikáty";if(!r.registered)return "Zaregistruj certifikované kusy u vstupu";if(r.papers<3)return `Indicie ${r.papers}/3`;if(!r.fraudResolved)return "Prověř Frantův vzorek u vstupu";if(!r.bossDefeated&&r.finalePlan==="secure")return "Zajisti kopii ve fotoarchivu";if(!r.bossDefeated)return "Dostihni Frantu a vezmi kontrolní podklady zpět";return r.dossierRecovered?"Vstup do výstavního sálu":"Vstup do sálu · kopie podkladů zajištěna";}
     return "Výprava";
