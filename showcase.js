@@ -112,19 +112,20 @@ window.Showcase = (() => {
     const variety = new Set(chosen.map(s => s.locality)).size;
     const rarity = chosen.reduce((sum, s) => sum + grade(s), 0);
     const bonus = Number(options.bonus) || 0;
-    const total = quality + origin * 950 + variety * 700 + rarity + bonus;
-    let hint = "Za každou lokalitu získáš 700 bodů. Doložený původ přidá 950 bodů za každý kámen.";
+    const localityPoints = options.localityPoints || 700;
+    const total = quality + origin * 950 + variety * localityPoints + rarity + bonus;
+    let hint = "Za každou lokalitu získáš " + localityPoints + " bodů. Doložený původ přidá 950 bodů za každý kámen.";
     if (!target) hint = "Porota zohlední průběh výpravy. Příště si před cestou do Slavie nech nálezy certifikovat.";
     else if (locked) hint = "Za rozmístění ve vitrínách máš " + awarded(bonus) + ". Porota ještě připočte body z výpravy.";
     else if (origin < chosen.length) hint = "Certifikát potvrzuje pravost. Doložený původ navíc přidá 950 bodů za každý kámen.";
-    else if (chosen.length > variety) hint = "Každou lokalitu porota započítá jen jednou. Nová lokalita by přidala 700 bodů za pestrost.";
+    else if (chosen.length > variety) hint = "Každou lokalitu porota započítá jen jednou. Nová lokalita by přidala " + localityPoints + " bodů za pestrost.";
     else if (chosen.length === target) hint = chosen.length === 1 ?
       "Za doložený původ získáš 950 bodů. Za každý procentní bod stavu přidá porota dalších 28 bodů." :
       "Všechny nálezy mají doložený původ a každý pochází z jiné lokality.";
     const review = node("div", "museum-subtotal");
     review.append(node("span", "", "Za vitrínu"), node("strong", "", points(total)));
     const split = node("div", "museum-split");
-    for (const [label, value] of [["Stav", quality], ["Původ", origin * 950], ["Pestrost", variety * 700], ["Vzácnost", rarity]]) {
+    for (const [label, value] of [["Stav", quality], ["Původ", origin * 950], ["Pestrost", variety * localityPoints], ["Vzácnost", rarity]]) {
       const row = node("div");
       row.append(node("span", "", label), node("b", "", number(value)));
       split.append(row);
@@ -172,7 +173,7 @@ window.Showcase = (() => {
       byId("resultTitle").after(stage, node("div", "museum-story"));
       const footer = node("div", "museum-actions");
       footer.append(screen.querySelector(".result-event-invite"), screen.querySelector(".result-event-link"),
-        byId("againButton"), byId("resultRecordsButton"));
+        byId("againButton"), byId("saveAward"), byId("resultRecordsButton"));
       screen.querySelector(".result-card").append(footer);
     }
     exhibit(stage, chosen, chosen.length, null);
@@ -201,5 +202,107 @@ window.Showcase = (() => {
     stats.replaceChildren(...items, node("p", "museum-scoring", caption));
     screen.scrollTop = 0;
   }
-  return { preview, result };
+  // Export locally, using the same atlas and individual finds as the in-game cases.
+  async function savePrint(award, sheet) {
+    await document.fonts.ready;
+    if (sheet && !sheet.naturalWidth) await sheet.decode();
+    const canvas = node("canvas");
+    canvas.width = 1800;
+    canvas.height = 1200;
+    const c = canvas.getContext("2d");
+    const ink = "#fcf4da", gold = "#dfc08a", mint = "#c7e9ae", soft = "#bdd1c6";
+    const text = (value, x, y, font, color, max = 1560, spacing = 0) => {
+      c.fillStyle = color;
+      c.font = font;
+      c.textAlign = "center";
+      c.letterSpacing = spacing + "px";
+      c.fillText(value, x, y, max);
+    };
+    const stroke = (path, color, width = 1) => {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.stroke(path);
+    };
+    function diamond(x, y, radius) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.PI / 4);
+      c.strokeStyle = gold;
+      c.lineWidth = 2;
+      c.strokeRect(-radius, -radius, 2 * radius, 2 * radius);
+      c.fillStyle = gold;
+      c.fillRect(-radius / 3, -radius / 3, 2 * radius / 3, 2 * radius / 3);
+      c.restore();
+    }
+    const velvet = c.createRadialGradient(900, 410, 40, 900, 520, 1080);
+    velvet.addColorStop(0, "#1c4133");
+    velvet.addColorStop(0.65, "#0b2721");
+    velvet.addColorStop(1, "#071914");
+    c.fillStyle = velvet;
+    c.fillRect(0, 0, 1800, 1200);
+    // Contour lines at the edges recall the expedition maps.
+    for (const flip of [false, true]) {
+      c.save();
+      if (flip) { c.translate(1800, 1200); c.rotate(Math.PI); }
+      for (let k = 0; k < 32; k++) {
+        const path = new Path2D();
+        path.moveTo(-50, 810 - k * 15);
+        path.bezierCurveTo(240 - k * 6, 480, -30 - k * 3, 300, 240 - k * 11, 210 - k * 4);
+        path.bezierCurveTo(460 - k * 8, 133 - k * 3, 725 - k * 16, 55 - k * 6, 780 - k * 18, -80);
+        stroke(path, "#a2c78f1a", k % 5 === 0 ? 2 : 1);
+      }
+      c.restore();
+    }
+    for (const edge of [36, 48]) {
+      c.strokeStyle = edge === 36 ? gold : "#dfc08a80";
+      c.lineWidth = edge === 36 ? 2 : 1;
+      c.strokeRect(edge, edge, 1800 - edge * 2, 1200 - edge * 2);
+    }
+    for (const x of [70, 1730]) for (const y of [70, 1130]) diamond(x, y, 15);
+    text("LOVEC VLTAVÍNŮ", 900, 130, "800 40px Condensed, sans-serif", mint, 1300, 9);
+    text("PAMĚTNÍ LIST   /   " + (award.trial ? "NA ZKOUŠKU" : "JIŽNÍ ČECHY"), 900, 186, "700 22px Manrope, sans-serif", gold, 1400, 5);
+    text(award.title, 900, 320, "italic 110px Georgia, serif", ink);
+    const stones = award.stones.slice(0, 3);
+    stones.forEach((stone, i) => {
+      const x = 900 + (i - (stones.length - 1) / 2) * 510;
+      const y = 538;
+      const glow = c.createRadialGradient(x, y, 12, x, y, 203);
+      glow.addColorStop(0, "#b4e17c58");
+      glow.addColorStop(1, "#98d16500");
+      c.fillStyle = glow;
+      c.fillRect(x - 205, y - 205, 410, 410);
+      const path = new Path2D();
+      path.arc(x, y, 163, 0, Math.PI * 2);
+      stroke(path, "#f7e3a456", 1.5);
+      diamond(x, y - 163, 6);
+      if (sheet?.naturalWidth) {
+        const n = sprite(stone), unit = sheet.naturalWidth / 3;
+        c.save();
+        c.shadowBlur = 35;
+        c.shadowOffsetY = 14;
+        c.shadowColor = "#031909cc";
+        c.drawImage(sheet, unit * (n % 3), unit * Math.floor(n / 3), unit, unit, x - 138, y - 138, 276, 276);
+        c.restore();
+      }
+      text(stone.name, x, 764, "800 39px Condensed, sans-serif", ink, 465);
+      text(stone.locality + "   ·   " + grams(stone.weight) + "   ·   " + stone.quality + " %", x, 808, "600 24px Manrope, sans-serif", soft, 455);
+    });
+    if (!stones.length) text("Výprava mimo soutěž", 900, 595, "italic 62px Georgia, serif", mint);
+    for (const x of [165, 965]) {
+      c.fillStyle = "#dec28c66";
+      c.fillRect(x, 862, 670, 2);
+    }
+    diamond(900, 862, 10);
+    text(awarded(award.score), 900, 978, "800 92px Condensed, sans-serif", mint);
+    const date = new Date(award.date).toLocaleDateString("cs-CZ");
+    text("V kolekci " + number(award.total) + "   /   Za umístění ve vitrínách +" + number(award.bonus) + "   /   " + date, 900, 1030, "600 26px Manrope, sans-serif", soft);
+    text("NA ZELENÉ VLNĚ    ·    KD SLAVIE    ·    ČESKÉ BUDĚJOVICE", 900, 1112, "700 21px Manrope, sans-serif", gold, 1400, 4);
+    const download = node("a");
+    download.download = "Lovec-vltavinu-" + award.score + ".png";
+    download.href = canvas.toDataURL("image/png");
+    document.body.append(download);
+    download.click();
+    download.remove();
+  }
+  return { preview, result, savePrint };
 })();

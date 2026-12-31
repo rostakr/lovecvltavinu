@@ -383,6 +383,30 @@ window.FieldExpedition=function(canvas,small,fallback){
       }
     };
   }
+  // A low branch can reach the lens from a tree well outside the existing
+  // trunk mask. Trim individual leaf cards along the camera sightline.
+  function clearSightline(){
+    for(const o of scene.children){
+      if(!o.isInstancedMesh||!o.geometry.attributes.treeRoot||!o.material.alphaTest)continue;
+      const mat=o.material,compile=mat.onBeforeCompile;
+      // The oak atlas runs from the stem along X, spruce along Y.
+      const axis=mat.customProgramCacheKey()==="oak"?0:1;
+      mat.onBeforeCompile=function(shader,renderer){
+        compile.call(this,shader,renderer);
+        shader.vertexShader=shader.vertexShader.replace("#include <project_vertex>",`
+          vec3 bough = instanceMatrix[${axis}].xyz;
+          vec3 center = instanceMatrix[3].xyz + bough * .52;
+          vec3 eye = cameraPosition - hunter - vec3(0.,1.,0.);
+          float along = clamp(dot(cameraPosition-center,eye)/max(.01,dot(eye,eye)),0.,1.);
+          vec3 gap = center - cameraPosition + eye*along;
+          float widthAtEye = .69 + .61*length(bough);
+          float limit2 = widthAtEye*widthAtEye;
+          transformed *= smoothstep(.84*limit2,1.08*limit2,dot(gap,gap));
+          #include <project_vertex>
+        `);
+      };
+    }
+  }
   function build(next,player){
     release();scene=new T.Scene();world=next;night=world.id==="besednice";
     yaw=0;distance=4.52;incline=.192;held=null;time=0;frameCount=0;oldYaw=0;
@@ -407,6 +431,7 @@ window.FieldExpedition=function(canvas,small,fallback){
       scene.add(new T.HemisphereLight(night?0x96baff:0xc9dfff,night?0x574439:0xa87a53,night?.68:forest?.98:1.04));
       sun=new T.DirectionalLight(night?0x91bbff:morning?0xffcb85:0xffe3b0,night?1.12:morning?5.7:3.85);
       land=FieldLand(T,scene,world,texture,small);
+      clearSightline();
       const group=new T.Group();scene.add(group);
       places=FieldPlaces(T,group,world,land.ground,merge);
       river=city?FieldRiver(T,scene,texture,small):null;

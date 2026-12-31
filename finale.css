@@ -1,6 +1,6 @@
 /* Exhibition cases and the branches of the Malše investigation */
 #routeScreen #visitHall[hidden],#caseScreen #takeStone[hidden]{display:none}
-#caseScreen,#fraudScreen{overflow:auto;align-items:safe center;overscroll-behavior:contain;touch-action:pan-y}
+#caseScreen,#fraudScreen{overflow:auto;align-items:safe center;overscroll-behavior:contain;touch-action:pan-y pinch-zoom}
 #caseScreen .field-card{width:min(580px,100%);margin:auto;padding:clamp(16px,3.8vh,32px);max-height:none;overflow:visible}
 #leaveCase{font:400 25px/1 Manrope,sans-serif}
 #caseKicker.eyebrow{font:bold 11px/1.5 Manrope,sans-serif;letter-spacing:.18em;color:#e5c181;margin:0 40px 10px 0}
@@ -32,3 +32,29 @@
 #hud #compassBar{pointer-events:auto;cursor:pointer;border:none;min-height:32px;font-family:Manrope,sans-serif}
 #hud #compassBar:hover{text-decoration:underline;text-underline-offset:4px}
 #app.inside-hall #heatPill{display:none!important}
+
+/* Expedition notebook, storage messages and finish controls */
+#juryScreen #editExhibition[hidden],#recordsScreen #lastAward[hidden],#storageNotice[hidden]{display:none}
+#storageNotice{position:fixed;z-index:500;left:50%;top:calc(10px + env(safe-area-inset-top));width:max-content;max-width:92vw;transform:translateX(-50%);padding:10px 15px;border:1px solid #e4b26588;border-radius:12px;background:#302317;color:#ffdfa8;font:700 13px/1.45 Manrope,sans-serif;pointer-events:none;box-shadow:0 6px 26px #0006}
+#pauseScreen,#recordsScreen{overflow:auto;align-items:safe center;touch-action:pan-y pinch-zoom}
+#pauseScreen .small-card{margin:auto;max-height:none;overflow:visible}
+#fieldNotes{border-block:1px solid #cedead30;padding:14px 0;margin:12px 0 20px;text-align:left;font:600 14px/1.5 Manrope,sans-serif;color:#d9e3ce}
+#fieldNotes strong{display:block;color:var(--lime);font-weight:800}
+#fieldNotes p{font:inherit;color:inherit;margin:5px 0}
+#fieldNotes span{font-size:12px;color:#e5c181}
+#recordsScreen #lastAward{margin:0 0 9px;width:100%}
+#juryScreen.museum.curated .jury-footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#juryScreen.museum.curated .jury-footer :is(#juryButton,#editExhibition),#resultScreen.museum .museum-actions :is(#againButton,#saveAward,#resultRecordsButton){padding-inline:16px;min-height:44px;font-size:14px;letter-spacing:.025em}
+#juryScreen.museum.curated #editExhibition{width:auto;margin:0}
+#juryScreen.museum.curated #juryButton{flex:1 0 auto;width:auto}
+@media(max-height:500px){
+  #pauseScreen .small-card{width:min(560px,100%);padding:14px 20px}
+  #pauseScreen .small-card .eyebrow{display:none}
+  #pauseScreen .small-card h2{font-size:27px;margin:0}
+  #fieldNotes{font-size:13px;margin:8px 0 10px;padding:8px 0}
+  #pauseScreen .small-card :is(#resumeButton,#menuButton){min-height:42px;width:48%;font-size:13px;padding:8px 6px;margin:0}
+}
+@media(max-width:580px){
+  #juryScreen.museum.curated .jury-footer span{display:none}
+  #juryScreen.museum.curated .jury-footer :is(#juryButton,#editExhibition){font-size:12px;padding-inline:10px}
+}

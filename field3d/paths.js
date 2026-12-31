@@ -78,11 +78,14 @@ window.FieldPaths = function FieldPaths(world, trunks) {
     let u=clamp(target.x/42,xMin,xMax),v=clamp(target.y/42,zMin,zMax);
     for (const b of boxes) if (depth(b,u,v)>0) {
       const a=(u-b.x)*b.c+(v-b.z)*b.s, d=(v-b.z)*b.c-(u-b.x)*b.s;
-      let best=Infinity;
+      let best=Infinity,walk=Infinity;
       for (const [i,j] of [[-b.w-.12,d],[b.w+.12,d],[a,-b.h-.12],[a,b.h+.12]]) {
         const px=b.x+i*b.c-j*b.s,pz=b.z+j*b.c+i*b.s,dist=(a-i)**2+(d-j)**2;
-        if (dist<best && px>=xMin && px<=xMax && pz>=zMin && pz<=zMax) {
-          best=dist;u=px;v=pz;
+        // Tapping the centre of a showcase gives four equal edges.
+        // Prefer the nearest open edge on the player's side.
+        const cost=(px-x)**2+(pz-z)**2;
+        if ((dist<best-1e-8 || abs(dist-best)<1e-8 && cost<walk) && !blocked(px,pz)) {
+          best=dist;walk=cost;u=px;v=pz;
         }
       }
     }

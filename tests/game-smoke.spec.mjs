@@ -202,31 +202,30 @@ test("audit: Franta se nespustí před potvrzeným odhalením podvodu ani přes 
 });
 
 test("render: viewport culling vynechá objekty mimo kameru a referenční scénu nechá kompletní", async ({ page }) => {
+  const errors = watchErrors(page);
   await openDebug(page);
-  await page.evaluate(() => {
-    window.__lovecDebug.startLevel(2);
-    window.__lovecDebug.setPlayer(360,1050);
-    window.__lovecDebug.snapCameraToPlayer();
+  // The game queues its frame callback at boot. Read the counters immediately
+  // after that callback draws each scene, even on a slow first WebKit paint.
+  const {live, reference} = await page.evaluate(async () => {
+    const debug = window.__lovecDebug;
+    await window.Actors.ready;
+    const renderedFrame = () => new Promise(resolve => {
+      requestAnimationFrame(() => resolve(debug.snapshot().renderStats));
+    });
+    debug.startLevel(2);
+    debug.setPlayer(360,1050);
+    debug.snapCameraToPlayer();
+    const live = await renderedFrame();
+    debug.startNesmenReference();
+    return {live, reference:await renderedFrame()};
   });
-  // A newly decoded terrain can take longer than one fixed delay on mobile.
-  await expect.poll(
-    () => page.evaluate(() => window.__lovecDebug.snapshot().renderStats.candidates),
-    { timeout: 2_000 }
-  ).toBeGreaterThan(0);
-  const live = await page.evaluate(() => window.__lovecDebug.snapshot().renderStats);
   expect(live.candidates).toBeGreaterThan(100);
   expect(live.culled).toBeGreaterThan(0);
   expect(live.rendered + live.culled).toBe(live.candidates);
-
-  await page.evaluate(() => window.__lovecDebug.startNesmenReference());
-  // WebKit can defer the first reference-scene RAF while media/resources settle; wait for rendered state, not wall time.
-  await expect.poll(
-    () => page.evaluate(() => window.__lovecDebug.snapshot().renderStats.culled),
-    { timeout: 2_000 }
-  ).toBe(0);
-  const reference = await page.evaluate(() => window.__lovecDebug.snapshot().renderStats);
   expect(reference.candidates).toBeGreaterThan(0);
+  expect(reference.culled).toBe(0);
   expect(reference.rendered).toBe(reference.candidates);
+  expect(errors).toEqual([]);
 });
 
 test("audio: continue načte mute před prvním playbackem", async ({ page }) => {
@@ -1818,6 +1817,10 @@ test("Nesměň vyžaduje souhlas a projde třemi profily až k odchodu", async (
     );
   }
 
+  const forest = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).world, SAVE_KEY);
+  expect(forest.runtime).toMatchObject({dug:3, filled:3, open:0});
+  expect(forest.hotspots.filter(h => h.active && h.needsFill)).toHaveLength(0);
+
   await page.evaluate(() => window.__lovecDebug.setPlayer(1650, 150));
   await expect(page.locator("#actionText")).toHaveText("ODEJÍT");
   await page.keyboard.press("Space");
@@ -2338,6 +2341,8 @@ test("HTML obrazovky zůstávají dosažitelné při 200% reflow proxy v portrai
     ["dialogScreen","#dialogButton"],
     ["perkScreen","#perkTitle"],
     ["expertiseScreen","#expertiseButton"],
+    ["caseScreen","#leaveCase"],
+    ["fraudScreen","#fraudButton"],
     ["juryScreen","#juryButton"],
     ["resultScreen","#resultRecordsButton"],
     ["pauseScreen","#menuButton"],
@@ -2540,10 +2545,9 @@ test("zahrabávání přes pauzu zruší držení, zmrazí odměnu a započítá
   expect(stable.snapshot.state.score).toBe(score);
 });
 
-test("výprava na kliknutí, sbírka, bezpečný návrat a obnova po načtení", async ({page})=>{
+test("přehled lokalit nabídne sál až ve Slávii a nastavení běhu přežije načtení", async ({page})=>{
   const errors=watchErrors(page);
   await openDebug(page);
-  expect(await page.evaluate(()=>window.Actors.ready)).toBe(true);
   await page.locator('[data-place="2"]').click();
   await expect(page.locator("#locationName")).toContainText("Nesměň");
   await page.locator("#nextLocation").click();
@@ -2555,17 +2559,33 @@ test("výprava na kliknutí, sbírka, bezpečný návrat a obnova po načtení",
   await expect(page.locator("#locationName")).toContainText("KD Slavie");
   await expect(page.locator("#visitHall")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.locator("#routeScreen")).toBeHidden();
   await page.locator("#settingsButton").click();
   await page.locator("#runOption").click();
   await expect(page.locator("#runOption")).toHaveAttribute("aria-checked","true");
   await page.locator("#settingsClose").click();
+  await expect(page.locator("#settingsScreen")).toBeHidden();
+  await page.reload({waitUntil:"domcontentloaded"});
+  await expect(page.locator("#runOption")).toHaveAttribute("aria-checked","true");
+  expect(errors).toEqual([]);
+});
+
+test("výprava na kliknutí, sbírka, bezpečný návrat a obnova po načtení", async ({page})=>{
+  const errors=watchErrors(page);
+  await page.addInitScript(()=>{
+    if (!localStorage.getItem("lovecFieldOptions1")) localStorage.setItem("lovecFieldOptions1",JSON.stringify({run:true}));
+  });
+  await openDebug(page);
+  expect(await page.evaluate(()=>window.Actors.ready)).toBe(true);
+  await expect(page.locator("#runOption")).toHaveAttribute("aria-checked","true");
   await page.locator("#playButton").click();
   await page.locator("#briefButton").click();
   await page.keyboard.press("r");
   await expect.poll(()=>page.evaluate(()=>window.__lovecDebug.snapshot().world.surfaceVisible)).toBeGreaterThan(0);
+  const touch=await page.evaluate(()=>navigator.maxTouchPoints>0);
   const clickAt=async(x,y)=>{
     const point=await page.evaluate(([x,y])=>window.__lovecDebug.projectPoint(x,y),[x,y]);
-    if(await page.evaluate(()=>navigator.maxTouchPoints>0))await page.touchscreen.tap(point.x,point.y);
+    if(touch)await page.touchscreen.tap(point.x,point.y);
     else await page.mouse.click(point.x,point.y);
   };
   await clickAt(500,840);
@@ -2579,9 +2599,17 @@ test("výprava na kliknutí, sbírka, bezpečný návrat a obnova po načtení",
   await expect.poll(()=>page.evaluate(()=>window.__lovecDebug.snapshot().player.x)).toBeGreaterThan(585);
   await page.locator("#pauseButton").click();
   await page.locator("#menuButton").click();
-  await page.reload();
+  await expect(page.locator("#titleScreen")).toHaveClass(/visible/);
+  const saved=await page.evaluate(key=>{
+    const {state,player}=JSON.parse(localStorage.getItem(key));
+    return {stones:state.stones,x:player.x};
+  },SAVE_KEY);
+  expect(saved.stones).toHaveLength(1);
+  expect(saved.x).toBeGreaterThan(585);
+  await page.reload({waitUntil:"domcontentloaded"});
   await page.locator("#galleryButton").click();
   await expect(page.locator("#catalog button")).toHaveCount(1);
+  await expect(page.locator("#showcase")).toContainText(saved.stones[0].name);
   await page.locator("#journalClose").click();
   await page.locator("#playButton").click();
   await expect(page.locator("#restartScreen")).toBeVisible();
@@ -2589,6 +2617,7 @@ test("výprava na kliknutí, sbírka, bezpečný návrat a obnova po načtení",
   await page.locator("#continueButton").click();
   await page.locator("#briefButton").click();
   await expect(page.locator("#bagValue")).toHaveText("1");
+  expect(await page.evaluate(()=>window.__lovecDebug.stoneSnapshot().map(s=>s.id))).toEqual([saved.stones[0].id]);
   expect(errors).toEqual([]);
 });
 
