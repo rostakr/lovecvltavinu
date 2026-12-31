@@ -1,4 +1,4 @@
-const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-47";
+const CACHE = "lovec-vltavinu-reborn-v5-4-2-runtime-48";
 const CORE = [
   "./field3d/bark-n.webp",
   "./field3d/bark.webp",
@@ -92,7 +92,7 @@ async function installGame() {
     while(audio.length) {
       const key=audio.shift();
       const url=new URL(key,self.location.href);
-      url.searchParams.set("offline","47");
+      url.searchParams.set("offline","48");
       const response=await fetch(url,{cache:"no-store"});
       if(response.status!==200)throw new Error("Chybí celý zvuk "+key+" ("+response.status+")");
       await cache.put(key,response);
@@ -107,6 +107,28 @@ self.addEventListener("activate", e => {
     .filter(k => k.startsWith("lovec-vltavinu-reborn-") && k !== CACHE)
     .map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// A media element can request just part of a track, even while offline.
+// Return the requested byte interval without forwarding the preload URL.
+async function playFromCache(request,response) {
+  const blob=await response.blob();
+  const length=blob.size;
+  const headers=new Headers({
+    "Content-Type":"audio/mpeg",
+    "Accept-Ranges":"bytes",
+    "Content-Length":String(length)
+  });
+  const range=/^bytes=(\d*)-(\d*)$/i.exec(request.headers.get("Range")||"");
+  if(!range||!(range[1]||range[2]))return new Response(blob,{headers});
+  const first=range[1]?Number(range[1]):Math.max(0,length-Number(range[2]));
+  const last=range[1]&&range[2]?Math.min(length-1,Number(range[2])):length-1;
+  if(first>last||first>=length) {
+    return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+length}});
+  }
+  headers.set("Content-Length",String(last-first+1));
+  headers.set("Content-Range","bytes "+first+"-"+last+"/"+length);
+  return new Response(blob.slice(first,last+1),{status:206,headers});
+}
+
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
@@ -121,7 +143,9 @@ self.addEventListener("fetch", e => {
   if (!navigation && !core) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const fallback = await cache.match(navigation ? "./index.html" : key);
+    const media=core && url.pathname.endsWith(".mp3");
+    const fallback = await cache.match(navigation ? "./index.html" : key,{ignoreVary:media});
+    if(media && fallback)return playFromCache(e.request,fallback);
     if (!navigation && fallback) return fallback;
     try {
       const response = await fetch(e.request);
