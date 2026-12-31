@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
 
+// Use the same WebGL backend as the campaign tests on macOS.
+if (process.platform === "darwin") test.use({ launchOptions: { args: ["--use-angle=metal"] } });
+
 const CACHE_NAME = "lovec-vltavinu-reborn-v5-4-2-runtime-50";
 
 test("PWA se po prvním načtení spustí i bez sítě", async ({ page, context }) => {

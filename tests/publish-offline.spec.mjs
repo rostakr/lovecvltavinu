@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
 
+// Use the same WebGL backend as the campaign tests on macOS.
+if (process.platform === "darwin") test.use({ launchOptions: { args: ["--use-angle=metal"] } });
+
 const APP_PATH = "/Staraverze/";
 const SAVE_KEY = "lovecVltavinuRebornSaveV5_4_2";
 const OLD_APP_CACHE = "lovec-vltavinu-reborn-v5-4-2-publish-upgrade-test-old";
@@ -73,6 +76,9 @@ test("dist PWA přejde ze staré cache na novou bez ztráty postupu", async ({ p
 
   for (const asset of [
     "./game.js",
+    "./field3d/hall.js?rev=50",
+    "./art/slavie.webp",
+    "./showcase.js?rev=50",
     "./style.css",
     "./manifest.webmanifest",
     "./assets/audio/ambient/ambient-chlum.mp3",
@@ -87,4 +93,11 @@ test("dist PWA přejde ze staré cache na novou bez ztráty postupu", async ({ p
     expect(cached.status, asset).toBe(200);
     expect(cached.length, asset).toBeGreaterThan(50);
   }
+
+  // The direct entrance also works under a Pages subpath while offline.
+  await page.goto(APP_PATH + "?slavie=1&debug=1", { waitUntil:"domcontentloaded" });
+  await page.locator("#briefButton").click();
+  await expect(page.locator("#placeLabel")).toHaveText("KD SLAVIE");
+  expect(await page.evaluate(() => window.__lovecDebug.hallSnapshot().target)).toBe(3);
+  expect(await page.evaluate(key => localStorage.getItem(key), SAVE_KEY)).toBe(savedBeforeUpgrade);
 });
