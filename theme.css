@@ -201,14 +201,12 @@ button:disabled{cursor:default}
 #dialogScreen .avatar[data-face="L"] { --portrait:50% 0%; }
 #dialogScreen .avatar[data-face="P"] { --portrait:100% 0%; }
 #dialogScreen #dialogName { font-size:15px;letter-spacing:.11em; }
-#bossIntro[data-face] { background:linear-gradient(112deg,#121712fb,#211b14f7);border:1px solid #dfb47559;border-radius:16px;text-align:left;padding-left:132px;min-height:132px; }
-#bossIntro[data-face]::before { content:"";position:absolute;top:50%;transform:translateY(-50%);left:18px;width:96px;height:96px;--portrait:0% 100%; }
+#bossIntro[data-face] { background:linear-gradient(112deg,#121712fb,#211b14f7);border:1px solid #dfb47559;border-radius:16px;text-align:left; }
+#bossIntro[data-face]::before { content:"";position:absolute;top:50%;transform:translateY(-50%);--portrait:0% 100%; }
 #bossIntro[data-face="franta"]::before { --portrait:50% 100%; }
 #pauseTitle::before { content:"";--portrait:100% 100%;width:68px;height:68px;display:inline-block;vertical-align:middle;margin-right:14px; }
 @media(max-width:600px),(max-height:430px) {
   #dialogScreen .avatar[data-face] {width:68px}
-  #bossIntro[data-face] {padding:12px 14px 14px 88px;min-height:96px}
-  #bossIntro[data-face]::before {width:60px;height:60px;left:12px}
   #pauseTitle::before {width:44px;height:44px;margin-right:10px}
 }
 #pauseScreen #pauseTitle {display:flex;align-items:center;justify-content:center;line-height:1.04;font-size:clamp(28px,6.6vw,39px);text-align:left}
@@ -220,8 +218,12 @@ button:disabled{cursor:default}
 #bossIntro[data-face] .boss-intro-line,#bossIntro[data-face] small {display:none}
 #bossIntro[data-face] strong {font:800 22px/1 Condensed,sans-serif;letter-spacing:.03em;margin:0;color:#ffcb98}
 #bossIntro[data-face] span {font:650 13px/1.4 Manrope,sans-serif;margin:6px 0 0;color:#f5f2e7}
+@media(max-width:940px) and (min-height:501px) {
+  #bossIntro[data-face] {top:calc(var(--safe-t) + 140px)}
+}
 @media(max-height:500px) {
-  #bossIntro[data-face] {top:calc(var(--safe-t) + 63px);width:min(480px,70vw);padding:9px 14px 9px 76px;min-height:72px}
+  #app:has(#bossIntro.show) .mission-panel {opacity:0}
+  #bossIntro[data-face] {top:calc(var(--safe-t) + 10px);left:calc(var(--safe-l) + 10px);transform:none;width:min(450px,calc(100vw - 188px - var(--safe-l) - var(--safe-r)));padding:9px 14px 9px 76px;min-height:72px}
   #bossIntro[data-face]::before {width:51px;height:51px;left:12px}
   #bossIntro[data-face] strong {font-size:17px}
   #bossIntro[data-face] span {font-size:11px;margin-top:3px}
